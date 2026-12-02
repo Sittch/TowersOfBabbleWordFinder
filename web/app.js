@@ -1137,6 +1137,9 @@ function sortCombined(results, baseResults, keys, statCounts, desc, grouped) {
 // Quests: one Major quest plus two side quests active on a level. Each slot
 // holds a quest type and (for some types) a parameter; matching words get a flag.
 // ---------------------------------------------------------------------------
+// Off until the real in-game quest types are known; flip to true to show the quest panel again.
+const QUESTS_ENABLED = false;
+
 const QUEST_SLOTS = [
   { label: "MAJOR", short: "★", name: "Major quest", color: "#B7791F" },
   { label: "QUEST 2", short: "2", name: "Quest 2", color: "#00838F" },
@@ -1547,6 +1550,7 @@ function bindQuestEvents() {
 }
 
 function compileQuests() {
+  if (!QUESTS_ENABLED) { state.questTests = [null, null, null]; state.questFilters.clear(); return; }
   const ctx = { used: state.usedWords };
   state.questTests = state.quests.map((q) => compileQuest(q, ctx));
   for (const i of [...state.questFilters]) if (!state.questTests[i]) state.questFilters.delete(i);
@@ -2644,7 +2648,8 @@ function bindEvents() {
 async function boot() {
   fillResourceOptions();
   fillLengthOptions();
-  renderQuestSlots();
+  $("quests-section").hidden = $("help-quests").hidden = !QUESTS_ENABLED;
+  if (QUESTS_ENABLED) renderQuestSlots();
   bindEvents();
   bindQuestEvents();
   syncControls();

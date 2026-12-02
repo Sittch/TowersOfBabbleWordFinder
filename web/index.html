@@ -123,14 +123,15 @@
             <select id="sel-effect" class="text-input select"></select>
           </div>
         </div>
+        <div id="quests-section">
         <hr>
-
         <div class="col">
           <div class="row between">
             <span class="field-lbl">Active quests</span>
             <button type="button" id="btn-quests-clear" class="mini" title="Clear all three quest slots">CLEAR ALL</button>
           </div>
           <div id="quest-slots" class="quest-slots"></div>
+        </div>
         </div>
         <div id="lbl-pending" class="small bold pending" hidden>• Press FIND WORDS (or Enter) to apply filter changes</div>
       </form>
@@ -232,7 +233,7 @@
         <li><b>Stat chips</b> above the results filter to words that boost that stat, and sort by it. Pick several to rank by a combined score. DPS is an estimate, not an in-game stat.</li>
         <li><b>Upgrades</b>: set the letter upgrades you have unlocked (Silver, Gold, Diamond). Every word's stats then include them, and upgraded letters are highlighted.</li>
         <li><b>Contains / Starts / Ends / Length / Resource</b> narrow the list further. <i>In order</i> means the letters must appear together in that order; <i>Exact amount</i> means exactly that many of each letter. Resource shows harvesters for that resource.</li>
-        <li><b>Active quests</b>: pick the Major quest and the two other quests on your level. Words that advance a quest get a ★ / Q2 / Q3 flag, the count shows next to Available letters, and the quest chips above the results show only those words (pick two to find words that advance both). Change or clear a slot when you complete a quest.</li>
+        <li id="help-quests"><b>Active quests</b>: pick the Major quest and the two other quests on your level. Words that advance a quest get a ★ / Q2 / Q3 flag, the count shows next to Available letters, and the quest chips above the results show only those words (pick two to find words that advance both). Change or clear a slot when you complete a quest.</li>
         <li><b>Length</b> takes a range: e.g. <i>6 to Any</i> for 6+ letters, or <i>4 to 5</i>.</li>
         <li><b>Clever mode</b> lists combinations of words that use <i>every</i> available letter. Click a combination to see each word.</li>
         <li>Click a word to see all its stats, its difficulty and its <b>semantic bonuses</b> (the mods or towers it pairs with for a bonus). <b>USE</b> copies the word, removes its letters from your available letters and marks it as used; <b>HIDE USED</b> and <b>✓ USED</b> then filter by that. <b>DEFINITION</b> looks the word up. ♡ saves it as a favorite.</li>
