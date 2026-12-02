@@ -128,6 +128,7 @@ hr { border: none; border-top: 1px solid #c8c8c8; margin: 0; width: 100%; }
 .pending { color: var(--orange); }
 .fav-count { color: #d93829; }
 .curse-count { color: var(--cursed); }
+.quest-count { color: #B7791F; cursor: help; }
 
 /* Loading */
 .loading { display: flex; gap: 14px; align-items: center; }
@@ -346,4 +347,30 @@ hr { border: none; border-top: 1px solid #c8c8c8; margin: 0; width: 100%; }
   .sem-filter { width: 100%; }
   .toasts { left: 8px; right: 8px; }
   .toast { max-width: none; }
+}
+
+/* Length range */
+.len-range .select { flex: 1 1 0; min-width: 0; }
+
+/* Quests */
+.quest-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.quest-slot {
+  display: flex; flex-direction: column; gap: 4px; border: 2px solid var(--qc); border-radius: 6px;
+  padding: 6px; background: color-mix(in srgb, var(--qc) 8%, #fff);
+}
+.quest-slot.empty { border-style: dashed; background: transparent; }
+.quest-slot-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.quest-slot-lbl { font-size: 11px; font-weight: 800; color: var(--qc); letter-spacing: .04em; }
+.quest-slot .text-input { width: 100%; min-width: 0; }
+.quest-slot .q-hint { font-size: 11px; color: var(--muted); line-height: 1.25; }
+.quest-clear { border: 0; background: none; color: var(--muted); font-weight: 800; cursor: pointer; padding: 0 2px; font-size: 13px; }
+.quest-clear:hover { color: #c62828; }
+.quest-filters { margin-bottom: 4px; align-items: center; }
+.quest-lbl { margin-right: 4px; }
+.quest-mark {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 15px; height: 15px; border-radius: 8px;
+  color: #fff; font-size: 9px; font-weight: 800; line-height: 1; padding: 0 4px; flex: none;
+}
+@media (max-width: 700px) {
+  .quest-slots { grid-template-columns: 1fr; }
 }

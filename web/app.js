@@ -15,6 +15,7 @@ const STORE = {
   prefs: "tob-word-finder:prefs",
   upgrades: "tob-word-finder:letter-upgrades",
   dictionary: "tob-word-finder:dictionary-url",
+  quests: "tob-word-finder:quests",
 };
 
 const KIND_META = {
@@ -1051,7 +1052,8 @@ const DB = {
       if (q.usedOnly && !used.has(rec.word)) continue;
       if (q.hideUsed && used.has(rec.word)) continue;
       if (!q.kinds.has(rec.kind)) continue;
-      if (q.length !== null && rec.length !== q.length) continue;
+      if (q.minLen !== null && rec.length < q.minLen) continue;
+      if (q.maxLen !== null && rec.length > q.maxLen) continue;
       if (useRack) {
         if (rec.length > rackLen) continue;
         if (wildcards === 0 && rec.mask & ~rackMask) continue;
@@ -1132,6 +1134,94 @@ function sortCombined(results, baseResults, keys, statCounts, desc, grouped) {
 }
 
 // ---------------------------------------------------------------------------
+// Quests: one Major quest plus two side quests active on a level. Each slot
+// holds a quest type and (for some types) a parameter; matching words get a flag.
+// ---------------------------------------------------------------------------
+const QUEST_SLOTS = [
+  { label: "MAJOR", short: "★", name: "Major quest", color: "#B7791F" },
+  { label: "QUEST 2", short: "2", name: "Quest 2", color: "#00838F" },
+  { label: "QUEST 3", short: "3", name: "Quest 3", color: "#3949AB" },
+];
+
+const maxLetterRepeat = (rec) => { let m = 0; for (const c of rec.counts) if (c > m) m = c; return m; };
+
+/** param: null | "number" | "letters" | "kind" | "words". test(rec, value, ctx) -> boolean. */
+const QUEST_TYPES = [
+  { id: "palindrome", label: "Palindrome", hint: "Reads the same backwards, e.g. LEVEL",
+    test: (r) => r.length >= 3 && r.word === [...r.word].reverse().join("") },
+  { id: "same_ends", label: "Starts and ends with the same letter", hint: "e.g. TOAST",
+    test: (r) => r.word[0] === r.word[r.length - 1] },
+  { id: "double", label: "Double letter (two in a row)", hint: "e.g. BOOK",
+    test: (r) => /(.)\1/.test(r.word) },
+  { id: "repeat3", label: "Same letter 3+ times", hint: "Anywhere in the word, e.g. BANANA",
+    test: (r) => maxLetterRepeat(r) >= 3 },
+  { id: "repeat4", label: "Same letter 4+ times", hint: "Anywhere in the word, e.g. MISSISSIPPI",
+    test: (r) => maxLetterRepeat(r) >= 4 },
+  { id: "min_length", label: "At least N letters", param: "number", placeholder: "N", def: "7",
+    test: (r, n) => r.length >= n },
+  { id: "exact_length", label: "Exactly N letters", param: "number", placeholder: "N", def: "5",
+    test: (r, n) => r.length === n },
+  { id: "min_value", label: "Word value at least N", param: "number", placeholder: "N", def: "30",
+    test: (r, n) => r.wordValue >= n },
+  { id: "contains", label: "Contains letter(s)", param: "letters", placeholder: "e.g. Z",
+    test: (r, v) => { const c = letterCounts(v); return c.every((n, i) => r.counts[i] >= n); } },
+  { id: "starts", label: "Starts with", param: "letters", placeholder: "e.g. QU",
+    test: (r, v) => r.word.startsWith(v) },
+  { id: "ends", label: "Ends with", param: "letters", placeholder: "e.g. ING",
+    test: (r, v) => r.word.endsWith(v) },
+  { id: "kind", label: "Spell a tower / harvester / mod", param: "kind", def: "TOWER",
+    test: (r, k) => (k === "CURSED" ? r.isCursed : r.kind === k && !r.isCursed) },
+  { id: "new_word", label: "New word (not yet made)", hint: "Uses your used words; import your game save in Options to fill them",
+    test: (r, _v, ctx) => !ctx.used.has(r.word) },
+  { id: "words", label: "Specific words", param: "words", placeholder: "Words, separated by spaces or commas",
+    hint: "e.g. a communal quest's word list" },
+];
+const QUEST_BY_ID = new Map(QUEST_TYPES.map((t) => [t.id, t]));
+const QUEST_KIND_OPTIONS = [["TOWER", "Tower"], ["HARVESTER", "Harvester"], ["MOD", "Mod"], ["CURSED", "Cursed word"]];
+
+const emptyQuest = () => ({ type: "", param: "" });
+
+function normalizeQuests(raw) {
+  return QUEST_SLOTS.map((_, i) => {
+    const q = Array.isArray(raw) ? raw[i] : null;
+    const type = q && typeof q.type === "string" && QUEST_BY_ID.has(q.type) ? q.type : "";
+    return { type, param: type && typeof q.param === "string" ? q.param : "" };
+  });
+}
+
+/** Returns a predicate for one quest slot, or null when the slot is empty / incomplete. */
+function compileQuest(q, ctx) {
+  const t = QUEST_BY_ID.get(q.type);
+  if (!t) return null;
+  if (t.id === "words") {
+    const set = new Set(String(q.param).toLowerCase().split(/[^a-z]+/).filter(Boolean));
+    return set.size ? (r) => set.has(r.word) : null;
+  }
+  let v = null;
+  if (t.param === "number") {
+    v = parseFloat(q.param);
+    if (!Number.isFinite(v)) return null;
+  } else if (t.param === "letters") {
+    v = cleanLetters(q.param);
+    if (!v) return null;
+  } else if (t.param === "kind") {
+    v = q.param || t.def;
+  }
+  return (r) => t.test(r, v, ctx);
+}
+
+function questDescription(q) {
+  const t = QUEST_BY_ID.get(q.type);
+  if (!t) return "";
+  if (!t.param) return t.label;
+  const p = String(q.param || "").trim();
+  if (t.param === "kind") return `Spell a ${(QUEST_KIND_OPTIONS.find(([k]) => k === (p || t.def)) || [, p])[1].toLowerCase()}`;
+  if (t.param === "number") return t.label.replace("N", p || "N");
+  if (t.param === "words") { const n = p.split(/[^A-Za-z]+/).filter(Boolean).length; return `Specific words (${n})`; }
+  return `${t.label} ${p.toUpperCase()}`;
+}
+
+// ---------------------------------------------------------------------------
 // Persistence
 // ---------------------------------------------------------------------------
 function loadJson(key, fallback) {
@@ -1145,6 +1235,7 @@ const loadWordSet = (key) => { const l = loadJson(key, []); return new Set(Array
 const saveFavorites = () => saveJson(STORE.favorites, [...state.favorites].sort(), "Could not save favorites in this browser.");
 const saveUsed = () => saveJson(STORE.used, [...state.usedWords].sort(), "Could not save used words in this browser.");
 const saveUpgrades = () => saveJson(STORE.upgrades, state.letterUpgrades);
+const saveQuests = () => saveJson(STORE.quests, state.quests);
 
 function savePrefs() {
   saveJson(STORE.prefs, {
@@ -1162,7 +1253,7 @@ const state = {
   favorites: loadWordSet(STORE.favorites),
   usedWords: loadWordSet(STORE.used),
   dictionaryUrl: normalizeDictionaryUrl(loadJson(STORE.dictionary, DEFAULT_DICTIONARY_URL)),
-  applied: { letters: "", contains: "", inOrder: false, exact: false, starts: "", ends: "", length: null, effect: "" },
+  applied: { letters: "", contains: "", inOrder: false, exact: false, starts: "", ends: "", minLen: null, maxLen: null, effect: "" },
   form: { inOrder: false, exact: false },
   kinds: new Set(Array.isArray(prefs.kinds) ? prefs.kinds : ["TOWER", "HARVESTER", "MOD"]),
   sortBy: "points",
@@ -1176,6 +1267,10 @@ const state = {
   hideUsed: false,
   statFilters: new Set(),
   statCounts: new Array(STAT_FILTERS.length).fill(0),
+  quests: normalizeQuests(loadJson(STORE.quests, [])),
+  questTests: [null, null, null], // compiled predicates for the current search
+  questFilters: new Set(), // slot indexes that results must advance
+  questCounts: [0, 0, 0],
   letterUpgrades: storedUpgrades && typeof storedUpgrades === "object" && !Array.isArray(storedUpgrades) ? storedUpgrades : {},
   selectedUpgradeLetter: null,
   matches: [],
@@ -1195,7 +1290,7 @@ DB.useBlacklist = prefs.useBlacklist !== false;
 const hasUsedWords = () => state.usedWords.size > 0;
 
 function formSnapshot() {
-  const len = $("sel-length").value;
+  const [minLen, maxLen] = lengthRange();
   return {
     letters: $("inp-letters").value,
     contains: $("inp-contains").value,
@@ -1203,7 +1298,8 @@ function formSnapshot() {
     exact: state.form.exact,
     starts: $("inp-starts").value,
     ends: $("inp-ends").value,
-    length: len === "ALL" ? null : parseInt(len, 10),
+    minLen,
+    maxLen,
     effect: $("sel-effect").value,
   };
 }
@@ -1268,6 +1364,8 @@ function runSearch(reset = true) {
     state.combos = [];
     state.combosTruncated = false;
     state.statCounts.fill(0);
+    compileQuests();
+    state.questCounts = [0, 0, 0];
     finishRender();
     return;
   }
@@ -1285,6 +1383,8 @@ function runSearch(reset = true) {
     while (m) { const bit = m & -m; counts[31 - Math.clz32(bit)]++; m ^= bit; }
   }
   state.statCounts = counts;
+  compileQuests();
+  state.questCounts = state.questTests.map((t) => (t ? base.reduce((n, r) => n + (t(r) ? 1 : 0), 0) : 0));
 
   const selected = STAT_FILTERS.map(([k]) => k).filter((k) => state.statFilters.has(k));
   let matches = base;
@@ -1292,6 +1392,8 @@ function runSearch(reset = true) {
     const req = selected.reduce((m, k) => m | BIT[k], 0);
     matches = base.filter((r) => (r.positiveMask & req) === req);
   }
+  const questReq = [...state.questFilters].map((i) => state.questTests[i]).filter(Boolean);
+  if (questReq.length) matches = matches.filter((r) => questReq.every((t) => t(r)));
   if (!state.clever) {
     if (selected.length > 1 && state.sortBy === "combined_stats" && state.sortMode === "value") {
       sortCombined(matches, base, selected, counts, state.descending, state.groupByLength);
@@ -1332,6 +1434,7 @@ function finishRender() {
     lbl.textContent = `${fmtInt(n)} ${n === 1 ? "word" : "words"} found`;
   }
   renderStatFilters();
+  renderQuestFilters();
   renderBanner();
   renderResults();
   syncCollapseButton();
@@ -1347,14 +1450,129 @@ function renderStatFilters() {
 }
 
 function renderBanner() {
-  const fav = $("lbl-fav-count"), cur = $("lbl-curse-count");
-  if (!cleanRack(state.applied.letters).length) { fav.hidden = cur.hidden = true; return; }
+  const fav = $("lbl-fav-count"), cur = $("lbl-curse-count"), qst = $("lbl-quest-count");
+  if (!cleanRack(state.applied.letters).length) { fav.hidden = cur.hidden = qst.hidden = true; return; }
   const f = state.matches.filter((r) => state.favorites.has(r.word)).length;
   const c = state.matches.filter((r) => r.isCursed).length;
   fav.hidden = f === 0;
   fav.textContent = `♥ ${fmtInt(f)} ${f === 1 ? "favorite" : "favorites"} found`;
   cur.hidden = c === 0;
   cur.textContent = `☠ ${fmtInt(c)} ${c === 1 ? "cursed word" : "cursed words"}`;
+  const tests = state.questTests.filter(Boolean);
+  const q = tests.length ? state.matches.filter((r) => tests.some((t) => t(r))).length : 0;
+  qst.hidden = q === 0;
+  qst.textContent = `★ ${fmtInt(q)} quest ${q === 1 ? "word" : "words"}`;
+  qst.title = state.questTests.map((t, i) => (t ? `${QUEST_SLOTS[i].name}: ${questDescription(state.quests[i])}` : "")).filter(Boolean).join("\n");
+}
+
+function renderQuestSlots() {
+  $("quest-slots").innerHTML = QUEST_SLOTS.map((slot, i) => {
+    const q = state.quests[i];
+    const t = QUEST_BY_ID.get(q.type);
+    const opts = `<option value="">None</option>` + QUEST_TYPES.map((qt) => `<option value="${qt.id}"${qt.id === q.type ? " selected" : ""}>${escapeHtml(qt.label)}</option>`).join("");
+    let param = "";
+    if (t && t.param === "kind") {
+      const cur = q.param || t.def;
+      param = `<select class="text-input select" data-q-param="${i}" aria-label="${slot.name} unit type">${QUEST_KIND_OPTIONS.map(([k, l]) => `<option value="${k}"${k === cur ? " selected" : ""}>${l}</option>`).join("")}</select>`;
+    } else if (t && t.param === "words") {
+      param = `<textarea class="text-input upper" rows="2" data-q-param="${i}" placeholder="${escapeHtml(t.placeholder)}" spellcheck="false" aria-label="${slot.name} words">${escapeHtml(q.param)}</textarea>`;
+    } else if (t && t.param) {
+      const num = t.param === "number";
+      param = `<input class="text-input${num ? "" : " upper"}" data-q-param="${i}" ${num ? 'type="number" inputmode="decimal" min="0"' : 'spellcheck="false"'} placeholder="${escapeHtml(t.placeholder || "")}" value="${escapeHtml(q.param)}" aria-label="${slot.name} value">`;
+    }
+    const hint = t && t.hint ? `<div class="q-hint">${escapeHtml(t.hint)}</div>` : "";
+    return `<div class="quest-slot${t ? "" : " empty"}" style="--qc:${slot.color}">
+      <div class="quest-slot-top"><span class="quest-slot-lbl">${slot.short === "★" ? "★ " : ""}${slot.label}</span>${t ? `<button type="button" class="quest-clear" data-q-clear="${i}" title="Quest done: clear this slot" aria-label="Clear ${slot.name}">✕</button>` : ""}</div>
+      <select class="text-input select" data-q-type="${i}" aria-label="${slot.name} type">${opts}</select>${param}${hint}</div>`;
+  }).join("");
+}
+
+let questTimer = 0;
+function questsChanged(immediate) {
+  saveQuests();
+  clearTimeout(questTimer);
+  if (immediate) runSearch(false);
+  else questTimer = setTimeout(() => runSearch(false), 250);
+}
+
+function bindQuestEvents() {
+  const box = $("quest-slots");
+  box.addEventListener("change", (e) => {
+    const typeSel = e.target.closest("[data-q-type]");
+    if (typeSel) {
+      const i = +typeSel.dataset.qType;
+      const t = QUEST_BY_ID.get(typeSel.value);
+      state.quests[i] = { type: t ? t.id : "", param: t && t.def ? t.def : "" };
+      renderQuestSlots();
+      const p = box.querySelector(`[data-q-param="${i}"]`);
+      if (p && p.tagName !== "SELECT") p.focus();
+      questsChanged(true);
+      return;
+    }
+    const param = e.target.closest("[data-q-param]");
+    if (param) { state.quests[+param.dataset.qParam].param = param.value; questsChanged(true); }
+  });
+  box.addEventListener("input", (e) => {
+    const param = e.target.closest("[data-q-param]");
+    if (!param || param.tagName === "SELECT") return;
+    state.quests[+param.dataset.qParam].param = param.value;
+    questsChanged(false);
+  });
+  box.addEventListener("keydown", (e) => {
+    // Enter in a quest box should not submit the search form (but still applies the quest).
+    if (e.key === "Enter" && e.target.matches("input[data-q-param]")) { e.preventDefault(); questsChanged(true); }
+  });
+  box.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-q-clear]");
+    if (!b) return;
+    const i = +b.dataset.qClear;
+    state.quests[i] = emptyQuest();
+    state.questFilters.delete(i);
+    renderQuestSlots();
+    questsChanged(true);
+  });
+  $("btn-quests-clear").addEventListener("click", () => {
+    state.quests = normalizeQuests([]);
+    state.questFilters.clear();
+    renderQuestSlots();
+    questsChanged(true);
+  });
+  $("quest-filters").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-quest-filter]");
+    if (!b) return;
+    const i = +b.dataset.questFilter;
+    if (state.questFilters.has(i)) state.questFilters.delete(i); else state.questFilters.add(i);
+    runSearch(true);
+  });
+}
+
+function compileQuests() {
+  const ctx = { used: state.usedWords };
+  state.questTests = state.quests.map((q) => compileQuest(q, ctx));
+  for (const i of [...state.questFilters]) if (!state.questTests[i]) state.questFilters.delete(i);
+}
+
+function renderQuestFilters() {
+  const el = $("quest-filters");
+  const active = state.questTests.map((t, i) => (t ? i : -1)).filter((i) => i >= 0);
+  el.hidden = !active.length || state.clever;
+  if (el.hidden) { el.innerHTML = ""; return; }
+  el.innerHTML = `<span class="field-lbl quest-lbl">Quests</span>` + active.map((i) => {
+    const slot = QUEST_SLOTS[i], on = state.questFilters.has(i), count = state.questCounts[i];
+    const desc = questDescription(state.quests[i]);
+    return `<button type="button" class="chip quest-chip${on ? " on" : ""}${count || on ? "" : " zero"}" data-quest-filter="${i}" style="background:${on ? slot.color : lighten(slot.color)}" aria-pressed="${on}" title="${escapeHtml(`${slot.name}: ${desc}. Click to show only words that advance it.`)}"><span class="count">${fmtInt(count)}</span>${slot.short === "★" ? "★ " : ""}${escapeHtml(desc.toUpperCase())}</button>`;
+  }).join("");
+}
+
+/** Small flags next to a word for each active quest it advances. */
+function questMarks(rec) {
+  let h = "";
+  state.questTests.forEach((t, i) => {
+    if (!t || !t(rec)) return;
+    const slot = QUEST_SLOTS[i];
+    h += `<span class="quest-mark" style="background:${slot.color}" title="${escapeHtml(`Advances ${slot.name}: ${questDescription(state.quests[i])}`)}">${slot.short === "★" ? "★" : `Q${slot.short}`}</span>`;
+  });
+  return h;
 }
 
 function validWordFor(matches) {
@@ -1531,7 +1749,7 @@ function unitHeaderHtml(rec, { chevron, preview, open }) {
       <div class="unit-left">
         <div class="unit-title">
           <button type="button" class="heart${fav ? " on" : ""}" data-action="fav" title="${fav ? "Remove from" : "Add to"} favorites" aria-label="Favorite ${rec.word}">${fav ? "♥" : "♡"}</button>
-          ${wordTitleHtml(rec, `unit-word c-${m.cls}`)}<span class="unit-kind c-${m.cls}">(${m.display})</span>${usedMark(rec)}
+          ${wordTitleHtml(rec, `unit-word c-${m.cls}`)}<span class="unit-kind c-${m.cls}">(${m.display})</span>${usedMark(rec)}${questMarks(rec)}
         </div>
         ${previewHtml}
       </div>
@@ -1558,7 +1776,7 @@ function unitHtml(rec, stat) {
 
 function comboHtml(combo, key) {
   const open = state.openCombos.has(key);
-  const words = combo.map((r, i) => `${i ? '<span class="plus">+</span>' : ""}<span class="combo-word">${wordTitleHtml(r, `w c-${r.meta.cls}`)}<span class="k c-${r.meta.cls}">(${r.meta.display})</span>${usedMark(r)}</span>`).join("");
+  const words = combo.map((r, i) => `${i ? '<span class="plus">+</span>' : ""}<span class="combo-word">${wordTitleHtml(r, `w c-${r.meta.cls}`)}<span class="k c-${r.meta.cls}">(${r.meta.display})</span>${usedMark(r)}${questMarks(r)}</span>`).join("");
   const total = combo.reduce((s, r) => s + r.wordValue, 0);
   const details = open
     ? `<div class="combo-details">${combo.map((r) => `<div class="combo-unit k-${r.meta.cls}" data-word="${r.word}">${unitHeaderHtml(r, { chevron: false })}${detailsHtml(r)}</div>`).join("")}</div>`
@@ -1782,15 +2000,26 @@ function updatePending() {
   $("lbl-pending").hidden = sameQuery(formSnapshot(), state.applied) || !DB.units.length;
 }
 
+/** [min, max] word length from the two Length selects (null = no limit); swaps them if reversed. */
+function lengthRange() {
+  const v = (id) => { const x = $(id).value; return x === "ALL" ? null : parseInt(x, 10); };
+  let lo = v("sel-length-min"), hi = v("sel-length-max");
+  if (lo !== null && hi !== null && lo > hi) [lo, hi] = [hi, lo];
+  return [lo, hi];
+}
+
 function fillLengthOptions() {
-  const sel = $("sel-length");
-  const cur = sel.value || "ALL";
   const minL = state.includeTwo ? 2 : 3;
-  let opts = `<option value="ALL">All lengths</option>`;
-  for (let n = Math.max(DB.maxLen, 15); n >= minL; n--) opts += `<option value="${n}">${n} letters</option>`;
-  sel.innerHTML = opts;
-  if ([...sel.options].some((o) => o.value === cur)) sel.value = cur;
-  else { sel.value = "ALL"; state.applied.length = null; }
+  const top = Math.max(DB.maxLen, 15);
+  for (const [id, anyLabel, suffix] of [["sel-length-min", "Any", ""], ["sel-length-max", "Any", ""]]) {
+    const sel = $(id);
+    const cur = sel.value || "ALL";
+    let opts = `<option value="ALL">${anyLabel}</option>`;
+    for (let n = minL; n <= top; n++) opts += `<option value="${n}">${n}${suffix}</option>`;
+    sel.innerHTML = opts;
+    sel.value = [...sel.options].some((o) => o.value === cur) ? cur : "ALL";
+  }
+  [state.applied.minLen, state.applied.maxLen] = lengthRange();
 }
 
 function fillResourceOptions() {
@@ -1851,8 +2080,9 @@ function resetAll() {
   state.groupByLength = state.includeTwo = state.clever = false;
   state.favoritesOnly = state.usedOnly = state.hideUsed = false;
   state.statFilters.clear();
+  state.questFilters.clear();
+  $("sel-length-min").value = $("sel-length-max").value = "ALL";
   fillLengthOptions();
-  $("sel-length").value = "ALL";
   syncControls();
   savePrefs();
   updateLetterCount();
@@ -2185,7 +2415,43 @@ function importUserData(text) {
   return `Imported ${fmtInt(nf2)} new favorites and ${fmtInt(nu)} new used words`;
 }
 
+/** Words the player has made: known_words.txt lines, or save.json's `sns_unlocked_v1` (same as the desktop app). */
+function gameSaveWords(text, name) {
+  const words = new Set();
+  const trimmed = text.trim();
+  if (trimmed.startsWith("{")) {
+    const blob = JSON.parse(trimmed);
+    const keys = blob && blob.keys, values = blob && blob.values;
+    if (!Array.isArray(keys) || !Array.isArray(values)) throw new Error(`${name} is not a Towers of Babble save file.`);
+    const i = keys.indexOf("sns_unlocked_v1");
+    if (i >= 0 && typeof values[i] === "string") for (const part of values[i].split(",")) { const w = part.trim().toLowerCase(); if (w) words.add(w); }
+  } else {
+    for (const line of text.split(/\r?\n/)) { const w = line.trim().toLowerCase(); if (w) words.add(w); }
+  }
+  return words;
+}
+
+async function importGameSave(input) {
+  const files = [...(input.files || [])];
+  if (!files.length) return;
+  try {
+    const words = new Set();
+    for (const f of files) for (const w of gameSaveWords(await f.text(), f.name)) words.add(w);
+    if (!words.size) throw new Error("No made words were found in the selected file(s).");
+    const before = state.usedWords.size;
+    state.usedWords = words;
+    saveUsed();
+    syncControls();
+    runSearch(false);
+    toast(`Used words replaced with ${fmtInt(words.size)} words from your game save (was ${fmtInt(before)})`, "ok");
+  } catch (err) {
+    toast(`Could not import game save: ${err.message}`, "err");
+  }
+  input.value = "";
+}
+
 function bindFileInputs() {
+  $("file-game-save").addEventListener("change", (e) => importGameSave(e.target));
   onFile("file-units", fileLoader("status-units", "units", (text) => {
     DB.base = validateUnits(JSON.parse(text));
     afterDataChange();
@@ -2268,9 +2534,8 @@ function bindEvents() {
 
   $("inp-letters").addEventListener("input", () => { updateLetterCount(); updatePending(); });
   for (const id of ["inp-contains", "inp-starts", "inp-ends"]) $(id).addEventListener("input", updatePending);
-  $("sel-length").addEventListener("change", () => {
-    const v = $("sel-length").value;
-    state.applied.length = v === "ALL" ? null : parseInt(v, 10);
+  for (const id of ["sel-length-min", "sel-length-max"]) $(id).addEventListener("change", () => {
+    [state.applied.minLen, state.applied.maxLen] = lengthRange();
     updatePending();
     runSearch(true);
   });
@@ -2379,7 +2644,9 @@ function bindEvents() {
 async function boot() {
   fillResourceOptions();
   fillLengthOptions();
+  renderQuestSlots();
   bindEvents();
+  bindQuestEvents();
   syncControls();
   try {
     const [wordsRes, blRes, upgRes] = await Promise.all([
