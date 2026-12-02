@@ -1,20 +1,27 @@
 /* Towers of Babble Word Finder — web version.
- * A browser port of TowersOfBabbleWordFinder.py: same data, search, sorting,
- * stat filters, clever mode and favorites, running entirely client-side. */
+ * A browser port of the desktop app (wordfinder/ package): same data, search, sorting,
+ * stat filters, clever mode, letter upgrades, semantic bonuses, favorites and used words,
+ * running entirely client-side. */
 "use strict";
 
 // ---------------------------------------------------------------------------
-// Constants (mirrors the desktop app)
+// Constants (mirror wordfinder/config.py)
 // ---------------------------------------------------------------------------
 const PAGE_SIZE = 200;
-const FAVORITES_KEY = "tob-word-finder:favorites";
-const PREFS_KEY = "tob-word-finder:prefs";
+const SEMANTIC_PAGE_SIZE = 60;
+const STORE = {
+  favorites: "tob-word-finder:favorites",
+  used: "tob-word-finder:used-words",
+  prefs: "tob-word-finder:prefs",
+  upgrades: "tob-word-finder:letter-upgrades",
+  dictionary: "tob-word-finder:dictionary-url",
+};
 
 const KIND_META = {
-  TOWER: { display: "tower", cls: "tower" },
-  MOD: { display: "mod", cls: "mod" },
-  HARVESTER: { display: "harvester", cls: "harvester" },
-  CURSED: { display: "cursed", cls: "cursed" },
+  TOWER: { display: "tower", cls: "tower", color: "#FF5604" },
+  MOD: { display: "mod", cls: "mod", color: "#e858a8" },
+  HARVESTER: { display: "harvester", cls: "harvester", color: "#1E7D32" },
+  CURSED: { display: "cursed", cls: "cursed", color: "#6e13be" },
 };
 
 const RESOURCE_COLORS = {
@@ -23,28 +30,29 @@ const RESOURCE_COLORS = {
   wood: ["W", "#1E5626", "#8BD094"],
 };
 
-const TOWER_DEFAULTS = { damage: 5, range: 4, attackInterval: 1, attackSpeed: 2, health: 100, armor: 1 };
+const TOWER_DEFAULTS = { damage: 5, range: 4, attackInterval: 1, attackSpeed: 2, health: 100, armor: 1, dps: 5.5 };
 const HARVESTER_DEFAULTS = { health: 120, armor: 0, harvestAmount: 2, harvestInterval: 3.2, harvestTypes: 1, harvestRange: 3 };
 
-const EFFECT_RESOURCE_ORDER = [
-  "damage", "dmg_buff_aura", "attack_speed", "firerate_buff_aura", "toughness", "heal_aura", "armor",
-  "armor_buff_aura", "crit", "range", "burn", "burn_aura", "poison", "curse", "slow", "slow_aura",
-  "knockback", "stun", "multishot", "pierce", "armor_shred", "splash", "chain", "res:ore", "res:crystal",
-  "res:wood", "harvest_amount", "harvest_speed", "multi_harvest", "harvest_aura", "base_range",
-  "base_health", "no_healing", "one_mod_slot", "no_nearby_buildings", "no_nearby_resources",
-];
+const RESOURCE_FILTER_OPTIONS = [["", "No filter"], ["res:ore", "Ore"], ["res:wood", "Wood"], ["res:crystal", "Crystal"]];
 
 const DISPLAY_NAMES = {
-  curse: "Curse", damage: "Damage", dps: "DPS", dmg_buff_aura: "Damage Aura", attack_speed: "Attack Speed",
-  firerate_buff_aura: "Atk Spd Aura", toughness: "HP", health: "HP", heal_aura: "Heal Aura", armor: "Armor",
-  armor_buff_aura: "Armor Aura", crit: "Crit", range: "Range", burn: "Burn", burn_aura: "Burn Aura",
-  poison: "Poison", slow: "Slow", slow_aura: "Slow Aura", knockback: "Knockback", stun: "Stun",
-  multishot: "Multi Shot", pierce: "Pierce", armor_shred: "Shred", splash: "Splash", chain: "Chain",
+  curse: "Curse", damage: "Damage", dps: "DPS",
+  dmg_buff_aura: "Damage Aura", attack_speed: "Attack Speed",
+  firerate_buff_aura: "Atk Spd Aura", toughness: "HP", health: "HP",
+  heal_aura: "Heal Aura", armor: "Armor", armor_buff_aura: "Armor Aura",
+  crit: "Crit", range: "Range", burn: "Burn", burn_aura: "Burn Aura",
+  poison: "Poison", slow: "Slow", slow_aura: "Slow Aura",
+  knockback: "Knockback", stun: "Stun", multishot: "Multi Shot",
+  pierce: "Pierce", armor_shred: "Shred", splash: "Splash", chain: "Chain",
   "res:ore": "Resource Ore", "res:crystal": "Resource Crystal", "res:wood": "Resource Wood",
-  harvest_amount: "Harvest Amount", harvest_speed: "Harvest Speed", harvest_rate: "Harvest Rate",
-  harvest_types: "Resource Types", multi_harvest: "Multi Harvest", harvest_aura: "Harvest Aura",
-  base_range: "Base Range", base_health: "Base Health", no_healing: "No Healing", one_mod_slot: "One Mod Slot",
-  no_nearby_buildings: "No Nearby Buildings", no_nearby_resources: "No Nearby Resources",
+  harvest_amount: "Harvest Amount", harvest_speed: "Harvest Speed",
+  harvest_reduce: "Harvest Interval",
+  harvest_rate: "Harvest Rate", harvest_types: "Resource Types",
+  multi_harvest: "Multi Harvest", harvest_aura: "Harvest Aura",
+  base_range: "This tower has base range 1.", base_health: "This tower has base health 1.",
+  no_healing: "This tower cannot benefit from any healing.", one_mod_slot: "This tower can hold only 1 modifier.",
+  no_nearby_buildings: "Cannot be placed within range of friendly buildings.",
+  no_nearby_resources: "Cannot be placed within range of resource nodes.",
 };
 
 // [key, label, active background]
@@ -53,15 +61,50 @@ const STAT_FILTERS = [
   ["attack_speed", "ATTACK SPEED", "#9C2ACC"], ["range", "RANGE", "#1564BE"], ["multishot", "MULTISHOT", "#A44B07"],
   ["splash", "SPLASH", "#155FD2"], ["chain", "CHAIN", "#7D6100"], ["pierce", "PIERCE", "#C21862"],
   ["crit", "CRIT", "#AC4500"], ["poison", "POISON", "#237429"], ["slow", "SLOW", "#1564BE"],
-  ["stun", "STUN", "#676900"], ["knockback", "KNOCKBACK", "#BF1871"], ["armor_shred", "ARMOR SHRED", "#A84800"],
+  ["stun", "STUN", "#676900"], ["knockback", "KNOCKBACK", "#BF1871"], ["armor_shred", "SHRED", "#A84800"],
   ["dmg_buff_aura", "DAMAGE AURA", "#C51F1F"], ["firerate_buff_aura", "ATTACK SPEED AURA", "#962AD7"],
   ["armor_buff_aura", "ARMOR AURA", "#835C50"], ["heal_aura", "HEAL AURA", "#2C732F"],
   ["slow_aura", "SLOW AURA", "#155FD2"], ["burn_aura", "BURN AURA", "#C22727"],
-  ["harvest_amount", "HARVEST AMOUNT", "#457024"], ["harvest_speed", "HARVEST INTERVAL", "#4E6E2F"],
+  ["harvest_amount", "HARVEST AMOUNT", "#457024"], ["harvest_speed", "HARVEST SPEED", "#4E6E2F"],
   ["multi_harvest", "MULTI HARVEST", "#2A732E"], ["harvest_aura", "HARVEST AURA", "#237429"],
-  ["curse", "CURSE", "#962AD7"],
+  ["curse", "CURSE", "#962AD7"], ["dps", "DPS", "#B71C1C"],
 ];
-const STAT_FILTER_INDEX = Object.fromEntries(STAT_FILTERS.map(([k], i) => [k, i]));
+const STAT_FILTER_TOOLTIPS = {
+  dps: "Not a stat found in the game — an approximation based on Damage, Attack Speed, and Crit.",
+};
+const BIT = Object.fromEntries(STAT_FILTERS.map(([k], i) => [k, 1 << i]));
+
+const SCRABBLE_POINTS = {
+  a: 1, b: 3, c: 3, d: 2, e: 1, f: 4, g: 2, h: 4, i: 1, j: 8, k: 5, l: 1, m: 3,
+  n: 1, o: 1, p: 3, q: 10, r: 1, s: 1, t: 1, u: 1, v: 4, w: 4, x: 8, y: 4, z: 10,
+};
+const WORD_VALUE_LENGTH_WEIGHT = 1.5;
+
+// Exact thresholds from SticksAndStones.Meta.LevelMods.DifficultyOf & PlayerRank.TierName
+const DIFFICULTY_THRESHOLDS = [
+  [13, "Normal"], [17, "Intermediate"], [21, "Advanced"], [26, "Hard"],
+  [31, "Very Hard"], [36, "Nightmare"], [42, "Abyssal"],
+];
+const DIFFICULTY_TOP_TIER = "Void";
+const DIFFICULTY_COLORS = {
+  Normal: "#2E7D32", Intermediate: "#1565C0", Advanced: "#00838F", Hard: "#E65100",
+  "Very Hard": "#C62828", Nightmare: "#8E24AA", Abyssal: "#4A148C", Void: "#1A1A1A",
+};
+
+const DEFAULT_DICTIONARY_URL = "https://onelook.com/?w=";
+
+// Exact tier metadata from SticksAndStones.Sim.LetterBuffs & GameController
+const DEFAULT_TIERS = {
+  1: { name: "Silver", mult: 1.0, color: "#C7CFD9", border: "#8F9AA8", text: "#111111" },
+  2: { name: "Gold", mult: 1.6, color: "#F2C24D", border: "#B8860B", text: "#111111" },
+  3: { name: "Diamond", mult: 2.65, color: "#8CD9FF", border: "#2B8CC4", text: "#111111" },
+};
+
+// Cursed-word generation from cursed_words.txt (wordfinder/game_extractor.py defaults)
+const CURSE_CONSTANTS = { coef: 1.05, lengthExp: 1.0, anchorWord: "sus", anchorValue: 35, curseExp: 0.66, bonusScale: 1.3 };
+const CURSE_EFFECTS = ["base_range", "base_health", "no_healing", "one_mod_slot", "no_nearby_buildings", "no_nearby_resources"];
+
+const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -69,47 +112,62 @@ const STAT_FILTER_INDEX = Object.fromEntries(STAT_FILTERS.map(([k], i) => [k, i]
 const $ = (id) => document.getElementById(id);
 const nf = new Intl.NumberFormat("en-US");
 const fmtInt = (n) => nf.format(n);
+const cmpStr = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 function lighten(color, amount = 0.82) {
   const ch = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
   return "#" + ch.map((c) => Math.round(c + (255 - c) * amount).toString(16).padStart(2, "0")).join("");
 }
 
-function prettyName(key) {
-  if (key in DISPLAY_NAMES) return DISPLAY_NAMES[key];
-  return key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\B\w+/g, (s) => s.toLowerCase());
+/** Python's round(): round half to even. */
+function pyRound(x) {
+  const r = Math.round(x);
+  return Math.abs(x - Math.trunc(x)) === 0.5 && r % 2 !== 0 ? r - 1 : r;
 }
 
-function titleCase(s) { return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase(); }
+/** Python's str.title() after replacing underscores. */
+const titleWords = (s) => s.replace(/[A-Za-z]+/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
+const prettyName = (key) => DISPLAY_NAMES[key] || titleWords(key.replace(/_/g, " "));
+const titleCase = (s) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 
 function fmtNum(val, decimals = 2) {
   if (val === null || val === undefined || Number.isNaN(val)) return "—";
   if (Math.abs(val - Math.round(val)) < 1e-6) return String(Math.round(val));
+  // Match Python's float formatting: exact ties round half to even (toFixed rounds them up).
+  const exact = Math.abs(val).toFixed(Math.min(100, decimals + 60)); // exact decimal expansion of the double
+  const dot = exact.indexOf(".");
+  if (/^50*$/.test(exact.slice(dot + 1 + decimals))) {
+    const n = Number(exact.slice(0, dot) + exact.slice(dot + 1, dot + 1 + decimals));
+    val = (Math.sign(val) * (n % 2 ? n + 1 : n)) / 10 ** decimals;
+  }
   let s = val.toFixed(decimals);
   if (s.includes(".")) s = s.replace(/0+$/, "").replace(/\.$/, "");
   return s === "-0" ? "0" : s;
 }
 
-const attackRateFromStat = (stat) => Math.pow(Math.max(0.01, stat) / 2, 0.78);
 const critChanceFromStat = (stat) => 0.1 + 0.4 * Math.min(1, Math.max(0, stat / 1000));
-function critMultiplierFromStat(stat) {
-  const chance = critChanceFromStat(stat);
-  const critDamage = 1.1 + (7 * stat) / 1000;
-  return 1 + (critDamage - 1) / chance;
-}
+const critMultiplierFromStat = (stat) => 1 + (0.1 + (7 * stat) / 1000) / critChanceFromStat(stat);
 const formatCritSummary = (stat) => `${fmtNum(critChanceFromStat(stat) * 100, 0)}% x${fmtNum(critMultiplierFromStat(stat), 1)}`;
+const attacksPerSecondFrom = (speed) => Math.pow((speed > 0.01 ? speed : 0.01) / 2, 0.78);
+
+const computeWordValue = (scrabble, length) => scrabble + WORD_VALUE_LENGTH_WEIGHT * length;
+function computeWordDifficulty(value, kind, length, isCursed) {
+  if (isCursed || length < 3 || (kind !== "TOWER" && kind !== "HARVESTER")) return null;
+  for (const [cutoff, label] of DIFFICULTY_THRESHOLDS) if (value < cutoff) return label;
+  return DIFFICULTY_TOP_TIER;
+}
 
 function normalizeKind(raw) {
   const k = String(raw || "TOWER").toUpperCase();
   if (k.startsWith("MODIFIER") || k === "MOD") return "MOD";
-  if (k === "HARVESTER") return "HARVESTER";
-  return "TOWER";
+  return k === "HARVESTER" ? "HARVESTER" : "TOWER";
 }
 
 const isRackChar = (ch) => (ch >= "a" && ch <= "z") || ch === "?" || ch === "*";
 const cleanRack = (s) => [...String(s).toLowerCase()].filter(isRackChar).join("");
 const cleanLetters = (s) => [...String(s).toLowerCase()].filter((ch) => ch >= "a" && ch <= "z").join("");
 const optNum = (v) => (v === undefined || v === null ? null : Number(v));
+const scrabbleSum = (w) => [...w].reduce((s, ch) => s + (SCRABBLE_POINTS[ch] || 0), 0);
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -139,9 +197,38 @@ function consumeWordLetters(available, word) {
   return [chars.join(""), consumed];
 }
 
+function normalizeDictionaryUrl(raw) {
+  if (typeof raw !== "string") return DEFAULT_DICTIONARY_URL;
+  const cleaned = raw.trim().replace(/["']/g, "");
+  if (!cleaned) return DEFAULT_DICTIONARY_URL;
+  const lower = cleaned.toLowerCase();
+  if (lower.startsWith("http://") || lower.startsWith("https://")) return cleaned;
+  if (cleaned.includes("://") || lower.startsWith("javascript:")) return DEFAULT_DICTIONARY_URL;
+  return `https://${cleaned}`;
+}
+
+function buildDefinitionUrl(base, word) {
+  const cleaned = normalizeDictionaryUrl(base);
+  const encoded = encodeURIComponent(word).replace(/%20/g, "+");
+  return cleaned.includes("{word}") ? cleaned.split("{word}").join(encoded) : cleaned + encoded;
+}
+
 // ---------------------------------------------------------------------------
-// Unit record
+// Unit record (port of wordfinder/database.py UnitRecord)
 // ---------------------------------------------------------------------------
+const T = TOWER_DEFAULTS, H = HARVESTER_DEFAULTS;
+const TOWER_DMG_POS = T.damage + 0.01, TOWER_DPS_POS = T.dps + 0.01, TOWER_SPD_POS = T.attackSpeed + 0.01;
+const TOWER_HP_TAG = T.health + 0.1, TOWER_HP_POS = T.health + 0.01, TOWER_ARM_POS = T.armor + 0.01, TOWER_RNG_POS = T.range + 0.01;
+const HARV_HP_TAG = H.health + 0.1, HARV_HP_POS = H.health + 0.01, HARV_RNG_POS = H.harvestRange + 0.01;
+const HARV_AMT_POS = H.harvestAmount + 0.01, HARV_INT_TAG = H.harvestInterval - 0.01, HARV_SPD_POS = 1 / H.harvestInterval + 0.01;
+
+const SNAPSHOT_FIELDS = [
+  "damage", "range", "attackSpeed", "attacksPerSecond", "dps", "health", "armor", "harvestAmount",
+  "harvestInterval", "harvestSpeed", "harvestRate", "harvestRange", "specials", "deltas", "tags", "positiveMask",
+];
+
+const critOf = (specials) => { for (const [n, v] of specials) if (n === "crit") return v; return 0; };
+
 class UnitRecord {
   constructor(u) {
     const w = String(u.word || "").trim().toLowerCase();
@@ -152,125 +239,274 @@ class UnitRecord {
     let mask = 0;
     for (let i = 0; i < 26; i++) if (this.counts[i]) mask |= 1 << i;
     this.mask = mask;
-    this.kind = normalizeKind(u.kind);
-    this.scrabble = parseInt(u.scrabble || 0, 10) || 0;
+    const kind = (this.kind = normalizeKind(u.kind));
 
-    this.damage = optNum(u.damage);
-    this.range = optNum(u.range);
-    this.attackInterval = optNum(u.attackInterval);
-    if (this.attackInterval && this.attackInterval > 0) {
-      this.attackSpeed = 1 / this.attackInterval + 1;
-      this.attacksPerSecond = attackRateFromStat(this.attackSpeed);
-    } else {
-      this.attackSpeed = null;
-      this.attacksPerSecond = null;
-    }
-    this.dps = null;
-    this.health = optNum(u.health);
-    this.armor = u.armor !== undefined && u.armor !== null ? Number(u.armor) : this.kind === "TOWER" ? 0 : null;
-    this.isCursed = !!u.isCursed;
-    this.curseEffects = (u.curseEffects || []).map(String);
+    let sc = parseInt(u.scrabble || 0, 10) || 0;
+    if (sc <= 0 && w) sc = scrabbleSum(w);
+    this.scrabble = sc;
+    this.wordValue = computeWordValue(sc, this.length);
 
-    this.harvestAmount = optNum(u.harvestAmount);
-    this.harvestInterval = optNum(u.harvestInterval);
-    if (this.harvestInterval && this.harvestInterval > 0) {
-      this.harvestSpeed = 1 / this.harvestInterval;
-      this.harvestRate = this.harvestAmount !== null ? this.harvestAmount / this.harvestInterval : null;
-    } else {
-      this.harvestSpeed = null;
-      this.harvestRate = null;
-    }
-    this.harvestTypes = u.harvestTypes !== undefined && u.harvestTypes !== null ? parseInt(u.harvestTypes, 10) : null;
-    this.harvestRange = optNum(u.harvestRange);
-    this.harvestResources = (u.harvestResources || []).map(String);
+    const isCursed = (this.isCursed = !!u.isCursed);
+    this.difficulty = computeWordDifficulty(this.wordValue, kind, this.length, isCursed);
+    this.curseEffects = isCursed ? (u.curseEffects || []).map(String) : [];
+    const specials = (this.specials = (u.specials || []).map((s) => [String(s.name ?? ""), Number(s.value ?? 0)]));
+    const deltas = (this.deltas = (u.deltas || []).map((d) => [String(d.stat ?? ""), String(d.op ?? ""), Number(d.value ?? 0)]));
 
-    this.specials = (u.specials || []).map((s) => [String(s.name || ""), Number(s.value || 0)]);
-    if (this.damage !== null && this.attacksPerSecond !== null) {
-      const crit = this.specialVal("crit") ?? 0;
-      const chance = critChanceFromStat(crit);
-      const mult = critMultiplierFromStat(crit);
-      this.dps = this.damage * this.attacksPerSecond * (1 + chance * (mult - 1));
-    }
-    this.deltas = (u.deltas || []).map((d) => [String(d.stat || ""), String(d.op || ""), Number(d.value || 0)]);
-
+    let damage = null, range = null, attackInterval = null, attackSpeed = null, aps = null, dps = null;
+    let health = null, armor = null, hAmt = null, hInt = null, hSpd = null, hRate = null, hRange = null, hTypes = null;
+    let hRes = [];
     const tags = new Set();
-    for (const [name] of this.specials) tags.add(name);
-    for (const [stat] of this.deltas) tags.add(stat);
-    for (const r of this.harvestResources) tags.add("res:" + r);
-    if (this.isCursed) { tags.add("curse"); this.curseEffects.forEach((e) => tags.add(e)); }
-    if (this.kind === "TOWER") {
-      if (this.damage !== null && this.damage > TOWER_DEFAULTS.damage + 0.01) tags.add("damage");
-      if (this.attackSpeed !== null && this.attackSpeed > TOWER_DEFAULTS.attackSpeed + 0.01) tags.add("attack_speed");
-      if (this.health !== null && this.health > TOWER_DEFAULTS.health + 0.1) tags.add("toughness");
-      if (this.armor !== null && this.armor > TOWER_DEFAULTS.armor + 0.01) tags.add("armor");
-      if (this.range !== null && this.range > TOWER_DEFAULTS.range + 0.01) tags.add("range");
-    } else if (this.kind === "HARVESTER") {
-      if (this.health !== null && this.health > HARVESTER_DEFAULTS.health + 0.1) tags.add("toughness");
-      if (this.armor !== null && this.armor > 0.01) tags.add("armor");
-      if (this.harvestRange !== null && this.harvestRange > HARVESTER_DEFAULTS.harvestRange + 0.01) tags.add("range");
-      if (this.harvestAmount !== null && this.harvestAmount > HARVESTER_DEFAULTS.harvestAmount + 0.01) tags.add("harvest_amount");
-      if (this.harvestInterval !== null && this.harvestInterval < HARVESTER_DEFAULTS.harvestInterval - 0.01) tags.add("harvest_speed");
+    let pos = 0;
+    let covered = BIT.curse;
+
+    if (isCursed) {
+      tags.add("curse");
+      this.curseEffects.forEach((e) => tags.add(e));
+      pos |= BIT.curse;
     }
-    this.tags = tags;
+
+    if (kind === "TOWER") {
+      if (u.damage != null) {
+        damage = Number(u.damage);
+        covered |= BIT.damage;
+        if (damage > TOWER_DMG_POS) { tags.add("damage"); pos |= BIT.damage; }
+      }
+      if (u.range != null) {
+        range = Number(u.range);
+        covered |= BIT.range;
+        if (range > TOWER_RNG_POS) { tags.add("range"); pos |= BIT.range; }
+      }
+      if (u.attackInterval != null) {
+        attackInterval = Number(u.attackInterval);
+        if (attackInterval > 0) {
+          attackSpeed = 1 / attackInterval + 1;
+          aps = attacksPerSecondFrom(attackSpeed);
+          covered |= BIT.attack_speed;
+          if (attackSpeed > TOWER_SPD_POS) { tags.add("attack_speed"); pos |= BIT.attack_speed; }
+        }
+      }
+      if (u.health != null) {
+        health = Number(u.health);
+        covered |= BIT.toughness;
+        if (health > TOWER_HP_POS) { pos |= BIT.toughness; if (health > TOWER_HP_TAG) tags.add("toughness"); }
+      }
+      armor = u.armor != null ? Number(u.armor) : 0;
+      covered |= BIT.armor;
+      if (armor > TOWER_ARM_POS) { tags.add("armor"); pos |= BIT.armor; }
+      if (damage !== null && aps !== null) {
+        dps = damage * aps * (1.1 + 0.007 * critOf(specials));
+        covered |= BIT.dps;
+        if (dps > TOWER_DPS_POS) pos |= BIT.dps;
+      }
+    } else if (kind === "HARVESTER") {
+      if (u.health != null) {
+        health = Number(u.health);
+        covered |= BIT.toughness;
+        if (health > HARV_HP_POS) { pos |= BIT.toughness; if (health > HARV_HP_TAG) tags.add("toughness"); }
+      }
+      if (u.armor != null) {
+        armor = Number(u.armor);
+        covered |= BIT.armor;
+        if (armor > 0.01) { tags.add("armor"); pos |= BIT.armor; }
+      }
+      if (u.harvestAmount != null) {
+        hAmt = Number(u.harvestAmount);
+        covered |= BIT.harvest_amount;
+        if (hAmt > HARV_AMT_POS) { tags.add("harvest_amount"); pos |= BIT.harvest_amount; }
+      }
+      if (u.harvestInterval != null) {
+        hInt = Number(u.harvestInterval);
+        if (hInt > 0) {
+          hSpd = 1 / hInt;
+          if (hAmt !== null) hRate = hAmt / hInt;
+          covered |= BIT.harvest_speed;
+          if (hSpd > HARV_SPD_POS) pos |= BIT.harvest_speed;
+        }
+        if (hInt < HARV_INT_TAG) tags.add("harvest_speed");
+      }
+      if (u.harvestTypes != null) hTypes = parseInt(u.harvestTypes, 10);
+      if (u.harvestRange != null) {
+        hRange = Number(u.harvestRange);
+        covered |= BIT.range;
+        if (hRange > HARV_RNG_POS) { tags.add("range"); pos |= BIT.range; }
+      }
+      if (u.harvestResources && u.harvestResources.length) {
+        hRes = u.harvestResources.map(String);
+        hRes.forEach((r) => tags.add("res:" + r));
+      }
+    }
+
+    if (deltas.length || specials.length) {
+      let seen = covered;
+      for (const [stat, op, value] of deltas) {
+        tags.add(stat);
+        const bit = BIT[stat];
+        if (bit !== undefined && !(seen & bit)) {
+          seen |= bit;
+          if ((op.toLowerCase() === "mult" ? value - 1 : value) > 0.01) pos |= bit;
+        }
+      }
+      for (const [name, value] of specials) {
+        tags.add(name);
+        const bit = BIT[name];
+        if (bit !== undefined && !(seen & bit)) {
+          seen |= bit;
+          if (value > 0.01) pos |= bit;
+        }
+      }
+    }
+
+    Object.assign(this, {
+      damage, range, attackInterval, attackSpeed, attacksPerSecond: aps, dps, health, armor,
+      harvestAmount: hAmt, harvestInterval: hInt, harvestSpeed: hSpd, harvestRate: hRate,
+      harvestTypes: hTypes, harvestRange: hRange, harvestResources: hRes, tags, positiveMask: pos,
+    });
     this._preview = null;
-    this.positiveMask = this.buildPositiveMask();
+    this._snapshot = null;
+    this.hasLetterUpgrade = false;
   }
 
-  specialVal(name) {
-    for (const [n, v] of this.specials) if (n === name) return v;
-    return null;
+  resetLetterUpgrades() {
+    if (this._snapshot) SNAPSHOT_FIELDS.forEach((f, i) => { this[f] = this._snapshot[i]; });
+    this._preview = null;
+    this.hasLetterUpgrade = false;
   }
 
-  deltaVal(stat) {
-    for (const [s, , v] of this.deltas) if (s === stat) return v;
-    return null;
+  /** Apply in-game letter upgrade bonuses (including duplicate letters) to this unit's stats. */
+  applyLetterUpgrades(active) {
+    if (!this._snapshot) this._snapshot = SNAPSHOT_FIELDS.map((f) => this[f]);
+    let [damage, range, attackSpeed, aps, dps, health, armor, hAmt, hInt, hSpd, hRate, hRange,
+      specials, deltas, baseTags, pos] = this._snapshot;
+
+    let lbDmg = 0, lbRng = 0, lbArm = 0, lbHp = 0, lbSpd = 0, lbHamt = 0, lbHred = 0;
+    const lbSpecials = new Map();
+    for (const [ch, [bkey, , val]] of Object.entries(active)) {
+      const cnt = this.counts[ch.charCodeAt(0) - 97];
+      if (!cnt) continue;
+      const total = val * cnt;
+      switch (bkey) {
+        case "damage": lbDmg += total; break;
+        case "range": lbRng += total; break;
+        case "armor": lbArm += total; break;
+        case "hp": lbHp += total; break;
+        case "attack_speed": lbSpd += total; break;
+        case "harvest_amount": lbHamt += total; break;
+        case "harvest_reduce": lbHred += total; break;
+        default: lbSpecials.set(bkey, (lbSpecials.get(bkey) || 0) + total);
+      }
+    }
+
+    const tags = new Set(baseTags);
+    const mergeSpecials = () => {
+      const m = new Map(specials);
+      for (const [name, v] of lbSpecials) {
+        m.set(name, (m.get(name) || 0) + v);
+        tags.add(name);
+        const bit = BIT[name];
+        if (bit !== undefined && m.get(name) > 0.01) pos |= bit;
+      }
+      specials = [...m.entries()];
+    };
+
+    if (this.kind === "TOWER") {
+      if (lbDmg) { damage = (damage ?? T.damage) + lbDmg; if (damage > TOWER_DMG_POS) { tags.add("damage"); pos |= BIT.damage; } }
+      if (lbRng) { range = (range ?? T.range) + lbRng; if (range > TOWER_RNG_POS) { tags.add("range"); pos |= BIT.range; } }
+      if (lbSpd) {
+        attackSpeed = (attackSpeed ?? T.attackSpeed) + lbSpd;
+        aps = attacksPerSecondFrom(attackSpeed);
+        if (attackSpeed > TOWER_SPD_POS) { tags.add("attack_speed"); pos |= BIT.attack_speed; }
+      }
+      if (lbHp) {
+        health = (health ?? T.health) + lbHp;
+        if (health > TOWER_HP_POS) { pos |= BIT.toughness; if (health > TOWER_HP_TAG) tags.add("toughness"); }
+      }
+      if (lbArm) { armor = (armor ?? T.armor) + lbArm; if (armor > TOWER_ARM_POS) { tags.add("armor"); pos |= BIT.armor; } }
+      if (lbSpecials.size) mergeSpecials();
+      if (damage !== null && aps !== null) {
+        dps = damage * aps * (1.1 + 0.007 * critOf(specials));
+        if (dps > TOWER_DPS_POS) pos |= BIT.dps;
+      }
+    } else if (this.kind === "HARVESTER") {
+      if (lbHp) {
+        health = (health ?? H.health) + lbHp;
+        if (health > HARV_HP_POS) { pos |= BIT.toughness; if (health > HARV_HP_TAG) tags.add("toughness"); }
+      }
+      if (lbArm) { armor = (armor ?? 0) + lbArm; if (armor > 0.01) { tags.add("armor"); pos |= BIT.armor; } }
+      if (lbRng) { hRange = (hRange ?? H.harvestRange) + lbRng; if (hRange > HARV_RNG_POS) { tags.add("range"); pos |= BIT.range; } }
+      if (lbHamt) {
+        hAmt = (hAmt ?? H.harvestAmount) + lbHamt;
+        if (hAmt > HARV_AMT_POS) { tags.add("harvest_amount"); pos |= BIT.harvest_amount; }
+      }
+      if (lbHred) {
+        hInt = Math.max(0.3, (hInt ?? H.harvestInterval) - lbHred);
+        hSpd = 1 / hInt;
+        if (hSpd > HARV_SPD_POS) pos |= BIT.harvest_speed;
+        if (hInt < HARV_INT_TAG) tags.add("harvest_speed");
+      }
+      if ((lbHamt || lbHred) && hAmt !== null && hInt !== null && hInt > 0) hRate = hAmt / hInt;
+      if (lbSpecials.size) mergeSpecials();
+    } else {
+      const add = [];
+      if (lbDmg) add.push(["damage", "add", lbDmg]);
+      if (lbRng) add.push(["range", "add", lbRng]);
+      if (lbArm) add.push(["armor", "add", lbArm]);
+      if (lbHp) add.push(["toughness", "add", lbHp]);
+      if (lbSpd) add.push(["attack_speed", "add", lbSpd]);
+      if (lbHamt) add.push(["harvest_amount", "add", lbHamt]);
+      if (lbHred) add.push(["harvest_reduce", "reduce", lbHred]);
+      for (const [name, v] of lbSpecials) add.push([name, "add", v]);
+      if (add.length) {
+        const merged = deltas.map((d) => d.slice());
+        for (const [stat, op, val] of add) {
+          const row = merged.find((r) => r[0] === stat && ["add", "grant", "reduce"].includes(r[1].toLowerCase())
+            && (r[1].toLowerCase() === "reduce") === (op === "reduce"));
+          if (row) row[2] += val; else merged.push([stat, op, val]);
+          tags.add(stat);
+          const bit = BIT[stat === "harvest_reduce" ? "harvest_speed" : stat];
+          if (bit !== undefined && val > 0.01) pos |= bit;
+        }
+        deltas = merged;
+      }
+    }
+
+    Object.assign(this, {
+      damage, range, attackSpeed, attacksPerSecond: aps, dps, health, armor, harvestAmount: hAmt,
+      harvestInterval: hInt, harvestSpeed: hSpd, harvestRate: hRate, harvestRange: hRange,
+      specials, deltas, tags, positiveMask: pos,
+    });
+    this._preview = null;
+    this.hasLetterUpgrade = true;
   }
+
+  specialVal(name) { for (const [n, v] of this.specials) if (n === name) return v; return null; }
+  deltaVal(stat) { for (const [s, , v] of this.deltas) if (s === stat) return v; return null; }
 
   baseStatChange(key) {
-    const k = this.kind;
-    if (key === "damage" && k === "TOWER" && this.damage !== null) return this.damage - TOWER_DEFAULTS.damage;
-    if (key === "attack_speed" && k === "TOWER" && this.attackSpeed !== null) return this.attackSpeed - TOWER_DEFAULTS.attackSpeed;
-    if ((key === "toughness" || key === "health") && (k === "TOWER" || k === "HARVESTER") && this.health !== null)
-      return this.health - (k === "TOWER" ? TOWER_DEFAULTS.health : HARVESTER_DEFAULTS.health);
-    if (key === "armor" && (k === "TOWER" || k === "HARVESTER") && this.armor !== null)
-      return this.armor - (k === "TOWER" ? TOWER_DEFAULTS.armor : 0);
-    if (key === "range" && k === "TOWER" && this.range !== null) return this.range - TOWER_DEFAULTS.range;
-    if (key === "range" && k === "HARVESTER" && this.harvestRange !== null) return this.harvestRange - HARVESTER_DEFAULTS.harvestRange;
-    if (key === "harvest_amount" && k === "HARVESTER" && this.harvestAmount !== null) return this.harvestAmount - HARVESTER_DEFAULTS.harvestAmount;
-    if (key === "harvest_speed" && k === "HARVESTER" && this.harvestSpeed !== null) return this.harvestSpeed - 1 / HARVESTER_DEFAULTS.harvestInterval;
+    if (this.kind === "TOWER") {
+      if (key === "damage" && this.damage !== null) return this.damage - T.damage;
+      if (key === "dps" && this.dps !== null) return this.dps - T.dps;
+      if (key === "attack_speed" && this.attackSpeed !== null) return this.attackSpeed - T.attackSpeed;
+      if ((key === "toughness" || key === "health") && this.health !== null) return this.health - T.health;
+      if (key === "armor" && this.armor !== null) return this.armor - T.armor;
+      if (key === "range" && this.range !== null) return this.range - T.range;
+    } else if (this.kind === "HARVESTER") {
+      if ((key === "toughness" || key === "health") && this.health !== null) return this.health - H.health;
+      if (key === "armor" && this.armor !== null) return this.armor;
+      if (key === "range" && this.harvestRange !== null) return this.harvestRange - H.harvestRange;
+      if (key === "harvest_amount" && this.harvestAmount !== null) return this.harvestAmount - H.harvestAmount;
+      if (key === "harvest_speed" && this.harvestSpeed !== null) return this.harvestSpeed - 1 / H.harvestInterval;
+    }
     return null;
   }
 
-  buildPositiveMask() {
-    const positive = {};
-    for (const [stat, op, value] of this.deltas) {
-      if (!(stat in positive)) positive[stat] = (op.toLowerCase() === "mult" ? value - 1 : value) > 0.01;
-    }
-    for (const [name, value] of this.specials) if (!(name in positive)) positive[name] = value > 0.01;
-    let mask = 0;
-    STAT_FILTERS.forEach(([key], i) => {
-      let on;
-      if (key === "curse") on = this.isCursed;
-      else {
-        const base = this.baseStatChange(key);
-        on = base !== null ? base > 0.01 : !!positive[key];
-      }
-      if (on) mask |= 1 << i;
-    });
-    return mask;
-  }
-
-  hasPositive(key) {
-    const i = STAT_FILTER_INDEX[key];
-    return i !== undefined && (this.positiveMask & (1 << i)) !== 0;
-  }
+  hasPositive(key) { return (this.positiveMask & BIT[key]) !== 0; }
 
   positiveChange(key) {
     if (key === "curse") return this.isCursed ? 1 : null;
     const base = this.baseStatChange(key);
     if (base !== null) return base > 0.01 ? base : null;
     for (const [stat, op, value] of this.deltas) {
-      if (stat === key) {
+      if (stat === key || (key === "harvest_speed" && stat === "harvest_reduce")) {
         const change = op.toLowerCase() === "mult" ? value - 1 : value;
         return change > 0.01 ? change : null;
       }
@@ -290,23 +526,20 @@ class UnitRecord {
         return this.deltaVal("armor");
       case "range": return this.range ?? this.harvestRange ?? this.deltaVal("range");
       case "harvest_amount": return this.harvestAmount ?? this.deltaVal("harvest_amount");
-      case "harvest_speed": return this.harvestSpeed ?? this.deltaVal("harvest_speed");
+      case "harvest_speed": return this.harvestSpeed ?? this.deltaVal("harvest_speed") ?? this.deltaVal("harvest_reduce");
       case "harvest_rate": return this.harvestRate;
       case "harvest_types": return this.harvestTypes;
-      default: {
-        const sp = this.specialVal(key);
-        return sp !== null ? sp : this.deltaVal(key);
-      }
+      default: return this.specialVal(key) ?? this.deltaVal(key);
     }
   }
 
   previewStats(priorityKey) {
     if (this._preview === null) this._preview = this.defaultPreview();
-    if (priorityKey && priorityKey !== "points" && priorityKey !== "alphabetical") {
+    if (priorityKey && !["points", "value", "alphabetical"].includes(priorityKey)) {
       const val = this.statValue(priorityKey);
       if (val !== null && val !== undefined) {
         const item = this.formatPriority(priorityKey, val);
-        if (item) return [item, ...this._preview.filter((x) => x[1] !== item[1])].slice(0, 3);
+        return [item, ...this._preview.filter((x) => x[1] !== item[1])].slice(0, 3);
       }
     }
     return this._preview.slice(0, 3);
@@ -314,54 +547,52 @@ class UnitRecord {
 
   formatPriority(key, val) {
     const mod = this.kind === "MOD";
-    if (key === "damage") {
-      const tone = mod || val > 5.01 ? "pos" : val < 4.99 ? "neg" : "neutral";
-      return [`${mod ? "+" : ""}${fmtNum(val, 1)}`, "Damage", tone];
-    }
-    if (key === "dps") return [fmtNum(val, 1), "DPS", val > 5.01 ? "pos" : val < 4.99 ? "neg" : "neutral"];
-    if (key === "attack_speed") {
-      if (this.kind === "TOWER") {
-        const d = val - TOWER_DEFAULTS.attackSpeed;
-        return [d > 0 ? `+${fmtNum(d, 2)}` : fmtNum(d, 2), "Attack Speed", d > 0.01 ? "pos" : d < -0.01 ? "neg" : "neutral"];
+    const prefix = mod ? "+" : "";
+    switch (key) {
+      case "damage":
+        return [`${prefix}${fmtNum(val, 1)}`, "Damage", mod || val > 5.01 ? "pos" : val < 4.99 ? "neg" : "neutral"];
+      case "dps":
+        return [fmtNum(val, 1), "DPS", val > TOWER_DPS_POS ? "pos" : val < T.dps - 0.01 ? "neg" : "neutral"];
+      case "attack_speed":
+        if (this.kind === "TOWER") {
+          const d = val - T.attackSpeed;
+          return [d > 0 ? `+${fmtNum(d, 2)}` : fmtNum(d, 2), "Attack Speed", d > 0.01 ? "pos" : d < -0.01 ? "neg" : "neutral"];
+        }
+        return [`+${fmtNum(val, 2)}`, "Attack Speed", "pos"];
+      case "toughness": case "health": {
+        if (mod) return [`+${fmtNum(val, 1)}`, "HP", "pos"];
+        const d = this.kind === "TOWER" ? 100 : 120;
+        return [fmtNum(val, 0), "HP", val > d + 0.1 ? "pos" : val < d - 0.1 ? "neg" : "neutral"];
       }
-      return [`+${fmtNum(val, 2)}`, "Attack Speed", "pos"];
-    }
-    if (key === "toughness" || key === "health") {
-      if (mod) return [`+${fmtNum(val, 1)}`, "HP", "pos"];
-      const d = this.kind === "TOWER" ? 100 : 120;
-      return [fmtNum(val, 0), "HP", val > d + 0.1 ? "pos" : val < d - 0.1 ? "neg" : "neutral"];
-    }
-    if (key === "armor") {
-      const tone = mod || val > 1.01 ? "pos" : this.kind === "TOWER" && val < 0.99 ? "neg" : "neutral";
-      return [`${mod ? "+" : ""}${fmtNum(val, 1)}`, "Armor", tone];
-    }
-    if (key === "range") {
-      if (mod) return [`+${fmtNum(val, 2)}`, "Range", "pos"];
-      const d = this.kind === "TOWER" ? 4 : 3;
-      return [fmtNum(val, 1), "Range", val > d + 0.01 ? "pos" : val < d - 0.01 ? "neg" : "neutral"];
-    }
-    if (key === "harvest_amount") {
-      const tone = mod || val > 2.01 ? "pos" : val < 1.99 ? "neg" : "neutral";
-      return [`${mod ? "+" : ""}${fmtNum(val, 1)}`, "Harvest Amount", tone];
-    }
-    if (key === "harvest_speed") {
-      if (this.kind === "HARVESTER") {
-        const d = 1 / 3.2;
-        return [`${fmtNum(val, 2)}/s`, "Harvest Speed", val > d + 0.01 ? "pos" : val < d - 0.01 ? "neg" : "neutral"];
+      case "armor":
+        return [`${prefix}${fmtNum(val, 1)}`, "Armor", mod || val > 1.01 ? "pos" : this.kind === "TOWER" && val < 0.99 ? "neg" : "neutral"];
+      case "range": {
+        if (mod) return [`+${fmtNum(val, 2)}`, "Range", "pos"];
+        const d = this.kind === "TOWER" ? 4 : 3;
+        return [fmtNum(val, 1), "Range", val > d + 0.01 ? "pos" : val < d - 0.01 ? "neg" : "neutral"];
       }
-      return [`+${fmtNum(val, 2)}`, "Harvest Speed", "pos"];
+      case "harvest_amount":
+        return [`${prefix}${fmtNum(val, 1)}`, "Harvest Amount", mod || val > 2.01 ? "pos" : val < 1.99 ? "neg" : "neutral"];
+      case "harvest_speed": {
+        if (this.kind === "HARVESTER") {
+          const d = 1 / 3.2;
+          return [`${fmtNum(val, 2)}/s`, "Harvest Speed", val > d + 0.01 ? "pos" : val < d - 0.01 ? "neg" : "neutral"];
+        }
+        if (this.deltaVal("harvest_speed") === null && this.deltaVal("harvest_reduce") !== null)
+          return [`-${fmtNum(val, 2)}s`, "Harvest Interval", "pos"];
+        return [`+${fmtNum(val, 2)}`, "Harvest Speed", "pos"];
+      }
+      case "harvest_rate": {
+        const d = 2 / 3.2;
+        return [`${fmtNum(val, 2)}/s`, "Harvest Rate", val > d + 0.01 ? "pos" : val < d - 0.01 ? "neg" : "neutral"];
+      }
+      case "harvest_types": return [fmtNum(val, 0), "Resource Types", val > 1 ? "pos" : "neutral"];
+      default: return [`+${fmtNum(val, 2)}`, prettyName(key), "pos"];
     }
-    if (key === "harvest_rate") {
-      const d = 2 / 3.2;
-      return [`${fmtNum(val, 2)}/s`, "Harvest Rate", val > d + 0.01 ? "pos" : val < d - 0.01 ? "neg" : "neutral"];
-    }
-    if (key === "harvest_types") return [fmtNum(val, 0), "Resource Types", val > 1 ? "pos" : "neutral"];
-    return [`+${fmtNum(val, 2)}`, prettyName(key), "pos"];
   }
 
   defaultPreview() {
     const items = [];
-    const T = TOWER_DEFAULTS;
     if (this.kind === "TOWER") {
       for (const [name, val] of this.specials) items.push([`+${fmtNum(val, 2)}`, prettyName(name), "pos"]);
       if (this.damage !== null && this.damage > T.damage + 0.01) items.push([fmtNum(this.damage, 1), "Damage", "pos"]);
@@ -379,7 +610,6 @@ class UnitRecord {
       return items.slice(0, 3);
     }
     if (this.kind === "HARVESTER") {
-      const H = HARVESTER_DEFAULTS;
       if (this.harvestResources.length)
         items.push([this.harvestResources.map(titleCase).join("/"), "", this.harvestResources.length > 1 ? "pos" : "neutral"]);
       for (const [name, val] of this.specials) items.push([`+${fmtNum(val, 2)}`, prettyName(name), "pos"]);
@@ -397,12 +627,277 @@ class UnitRecord {
       return items.slice(0, 3);
     }
     if (!this.deltas.length) return [["—", "No effects", "neutral"]];
-    for (const [stat, op, val] of this.deltas.slice(0, 3))
-      items.push([op === "mult" ? `×${fmtNum(val, 3)}` : `+${fmtNum(val, 2)}`, prettyName(stat), "pos"]);
-    return items;
+    return this.deltas.slice(0, 3).map(([stat, op, val]) => [fmtDelta(op, val), prettyName(stat), "pos"]);
   }
 
   get meta() { return this.isCursed ? KIND_META.CURSED : KIND_META[this.kind] || KIND_META.TOWER; }
+}
+
+const fmtDelta = (op, val) => (op === "mult" ? `×${fmtNum(val, 3)}` : op === "reduce" ? `-${fmtNum(val, 2)}s` : `+${fmtNum(val, 2)}`);
+
+// ---------------------------------------------------------------------------
+// Letter upgrades (port of wordfinder/upgrades.py UpgradeCatalog)
+// ---------------------------------------------------------------------------
+const buffDisplayLabel = (key) => (key === "hp" ? "HP" : key === "harvest_reduce" ? "Harvest Speed" : prettyName(key));
+
+class UpgradeCatalog {
+  constructor(data) {
+    if (!data || typeof data !== "object" || !data.letters || typeof data.letters !== "object" || !Object.keys(data.letters).length)
+      throw new Error("Upgrades JSON is missing 'letters' data.");
+    const rawTiers = data.tiers || {};
+    this.tiers = {};
+    for (const tid of [1, 2, 3]) {
+      const e = rawTiers[String(tid)] || DEFAULT_TIERS[tid];
+      const d = DEFAULT_TIERS[tid];
+      this.tiers[tid] = {
+        name: String(e.name ?? d.name), mult: Number(e.mult ?? d.mult), color: String(e.color ?? d.color),
+        border: String(e.border ?? d.border), text: String(e.text ?? d.text),
+      };
+    }
+    this.buffTypes = [];
+    this.buffByKey = {};
+    for (const item of data.buff_types || []) {
+      if (!item || !item.key) continue;
+      const key = String(item.key);
+      const entry = {
+        key, label: String(item.label || buffDisplayLabel(key)),
+        tiers: (item.tiers || [1, 2, 3]).map(Number).sort((a, b) => a - b), isHarvest: !!item.is_harvest,
+      };
+      this.buffTypes.push(entry);
+      this.buffByKey[key] = entry;
+    }
+    if (!this.buffTypes.length) throw new Error("Upgrades JSON contains no buff types.");
+    this.letters = {};
+    for (const [rawCh, info] of Object.entries(data.letters)) {
+      if (rawCh.trim().length !== 1 || !info || typeof info !== "object") continue;
+      const ch = rawCh.trim().toUpperCase();
+      const upgrades = {};
+      for (const [bkey, tmap] of Object.entries(info.upgrades || {})) {
+        if (tmap && typeof tmap === "object") {
+          upgrades[bkey] = {};
+          for (const [tk, tv] of Object.entries(tmap)) upgrades[bkey][parseInt(tk, 10)] = Number(tv);
+        }
+      }
+      this.letters[ch] = { scrabble: parseInt(info.scrabble ?? SCRABBLE_POINTS[ch.toLowerCase()] ?? 1, 10), upgrades };
+    }
+    if (!Object.keys(this.letters).length) throw new Error("Upgrades JSON contains no letter entries.");
+  }
+
+  availableTiers(letter, bkey) {
+    const tmap = (this.letters[letter.toUpperCase()] || { upgrades: {} }).upgrades[bkey];
+    if (tmap && Object.keys(tmap).length) return Object.keys(tmap).map(Number).sort((a, b) => a - b);
+    const meta = this.buffByKey[bkey];
+    return meta ? meta.tiers.slice() : [1, 2, 3];
+  }
+
+  value(letter, bkey, tier) {
+    const tmap = (this.letters[letter.toUpperCase()] || { upgrades: {} }).upgrades[bkey];
+    if (!tmap) return null;
+    return tmap[tier] ?? null;
+  }
+
+  tierInfo(tier) { return this.tiers[tier] || DEFAULT_TIERS[1]; }
+  buffLabel(bkey) { return this.buffByKey[bkey] ? this.buffByKey[bkey].label : buffDisplayLabel(bkey); }
+  formatValue(bkey, value) { return bkey === "harvest_reduce" ? `-${fmtNum(value, 2)}s` : `+${fmtNum(value, 2)}`; }
+
+  /** {'A': ['damage', 2]} -> {'a': ['damage', 2, 11.25]} */
+  resolve(selections) {
+    const out = {};
+    for (const [ch, [bkey, tier]] of Object.entries(selections)) {
+      const v = this.value(ch, bkey, tier);
+      if (v !== null && v > 0) out[ch.toLowerCase()] = [bkey, tier, v];
+    }
+    return out;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Semantic bonuses (port of wordfinder/semantic.py SemanticIndex)
+// ---------------------------------------------------------------------------
+class SemanticIndex {
+  constructor(o) {
+    this.pairsByHost = new Map();
+    const byMod = new Map();
+    for (const [h, ms] of Object.entries(o.pairs || {})) {
+      if (!Array.isArray(ms)) continue;
+      const host = h.trim().toLowerCase();
+      const mods = [...new Set(ms.map((m) => String(m).trim().toLowerCase()).filter(Boolean))];
+      if (!host || !mods.length) continue;
+      this.pairsByHost.set(host, mods);
+      for (const m of mods) {
+        if (!byMod.has(m)) byMod.set(m, []);
+        if (!byMod.get(m).includes(host)) byMod.get(m).push(host);
+      }
+    }
+    this.pairsByMod = byMod;
+    this.dims = o.dims || 64;
+    this.topN = o.topN ?? 150;
+    this.fullN = o.fullN ?? 50;
+    this.perModMax = o.perModMax ?? 0.5;
+    this.minFraction = o.minFraction ?? 0.6;
+    this.hostWords = o.hostWords || [];
+    this.hostVecs = o.hostVecs || new Int8Array(0);
+    this.hostIndex = new Map(this.hostWords.map((w, i) => [w, i]));
+    this.qWords = o.qWords || [];
+    this.qVecs = o.qVecs || new Int8Array(0);
+    this.qIndex = new Map(this.qWords.map((w, i) => [w, i]));
+    this.aWords = o.aWords || [];
+    this.aVecs = o.aVecs || new Int8Array(0);
+    this.aIndex = new Map(this.aWords.map((w, i) => [w, i]));
+    this.thresholds = o.thresholds || null; // [t50q, t150q, t50a, t150a] Int16Array
+    this.hostCache = new Map();
+    this.modCache = new Map();
+  }
+
+  get loaded() { return this.pairsByHost.size > 0 || this.hostWords.length > 0; }
+
+  fractionForRank(rank) {
+    if (rank <= 0 || rank > this.topN) return 0;
+    if (rank <= this.fullN) return 1;
+    const span = Math.max(1, this.topN - this.fullN);
+    return 1 + (this.minFraction - 1) * ((rank - this.fullN) / span);
+  }
+
+  topModsForHost(hi, words, vecs) {
+    const n = words.length;
+    if (!n) return [];
+    const d = this.dims, hv = this.hostVecs, ho = hi * d;
+    const dots = new Int32Array(n);
+    for (let m = 0; m < n; m++) {
+      let s = 0;
+      const mo = m * d;
+      for (let k = 0; k < d; k++) s += hv[ho + k] * vecs[mo + k];
+      dots[m] = s;
+    }
+    const k = Math.min(this.topN, n);
+    const idx = Array.from({ length: n }, (_, i) => i);
+    idx.sort((a, b) => dots[b] - dots[a] || cmpStr(words[a], words[b]));
+    const maxPct = this.perModMax * 100;
+    return idx.slice(0, k).map((i, r) => [words[i], pyRound(this.fractionForRank(r + 1) * maxPct), dots[i]]);
+  }
+
+  bonusesForHost(word) {
+    const w = word.trim().toLowerCase();
+    let cached = this.hostCache.get(w);
+    if (!cached) {
+      const best = new Map();
+      const maxPct = pyRound(this.perModMax * 100);
+      for (const mod of this.pairsByHost.get(w) || []) best.set(mod, [maxPct, 1 << 30]);
+      const hi = this.hostIndex.get(w);
+      if (hi !== undefined) {
+        for (const [words, vecs] of [[this.qWords, this.qVecs], [this.aWords, this.aVecs]]) {
+          for (const [mw, pct, dot] of this.topModsForHost(hi, words, vecs)) {
+            const prev = best.get(mw);
+            if (!prev || pct > prev[0] || (pct === prev[0] && dot > prev[1])) best.set(mw, [pct, dot]);
+          }
+        }
+      }
+      cached = [...best.entries()].sort((a, b) => b[1][0] - a[1][0] || b[1][1] - a[1][1] || cmpStr(a[0], b[0])).map(([mw, [pct]]) => [mw, pct]);
+      if (this.hostCache.size > 512) this.hostCache.clear();
+      this.hostCache.set(w, cached);
+    }
+    return cached;
+  }
+
+  bonusesForMod(word) {
+    const w = word.trim().toLowerCase();
+    let cached = this.modCache.get(w);
+    if (!cached) {
+      const best = new Map();
+      const maxPct = pyRound(this.perModMax * 100);
+      const minPct = pyRound(this.perModMax * this.minFraction * 100);
+      for (const host of this.pairsByMod.get(w) || []) best.set(host, [maxPct, 1 << 30]);
+      let vecs = null, mi = null, t50 = null, t150 = null;
+      if (this.thresholds && this.qIndex.has(w)) { vecs = this.qVecs; mi = this.qIndex.get(w); [t50, t150] = this.thresholds; }
+      else if (this.thresholds && this.aIndex.has(w)) { vecs = this.aVecs; mi = this.aIndex.get(w); [, , t50, t150] = this.thresholds; }
+      if (vecs) {
+        const d = this.dims, hv = this.hostVecs, mo = mi * d;
+        const mv = vecs.subarray(mo, mo + d);
+        for (let h = 0, n = this.hostWords.length; h < n; h++) {
+          let s = 0;
+          const ho = h * d;
+          for (let k = 0; k < d; k++) s += hv[ho + k] * mv[k];
+          const cut150 = t150[h];
+          if (s < cut150) continue;
+          const cut50 = t50[h];
+          let pct;
+          if (s >= cut50) pct = maxPct;
+          else {
+            const frac = (s - cut150) / Math.max(1, cut50 - cut150);
+            pct = Math.min(maxPct, Math.max(minPct, pyRound(minPct + (maxPct - minPct) * frac)));
+          }
+          const hw = this.hostWords[h];
+          const prev = best.get(hw);
+          if (!prev || pct > prev[0] || (pct === prev[0] && s > prev[1])) best.set(hw, [pct, s]);
+        }
+      }
+      cached = [...best.entries()].sort((a, b) => b[1][0] - a[1][0] || b[1][1] - a[1][1] || cmpStr(a[0], b[0])).map(([hw, [pct]]) => [hw, pct]);
+      if (this.modCache.size > 256) this.modCache.clear();
+      this.modCache.set(w, cached);
+    }
+    return cached;
+  }
+
+  bonusesFor(rec, blacklist) {
+    const list = rec.kind === "MOD" ? this.bonusesForMod(rec.word) : this.bonusesForHost(rec.word);
+    return blacklist && blacklist.size ? list.filter(([w]) => !blacklist.has(w)) : list;
+  }
+}
+
+async function gunzipIfNeeded(buf) {
+  const bytes = new Uint8Array(buf);
+  if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return buf; // already decoded (e.g. served with Content-Encoding)
+  if (typeof DecompressionStream === "undefined") throw new Error("This browser cannot decompress the semantic data");
+  return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+}
+
+/** Parse web/data/semantic.bin(.gz) as written by web/tools/build_data.py. */
+function semanticFromBinary(buf) {
+  const view = new DataView(buf);
+  if (String.fromCharCode(...new Uint8Array(buf, 0, 4)) !== "TOBS") throw new Error("Unknown semantic data format");
+  const jsonLen = view.getUint32(4, true);
+  const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, jsonLen)));
+  const d = meta.dims;
+  let off = 8 + jsonLen;
+  off += (4 - (off % 4)) % 4;
+  const take = (n) => { const a = new Int8Array(buf, off, n); off += n; return a; };
+  const hostVecs = take(meta.host_words.length * d);
+  const qVecs = take(meta.q_words.length * d);
+  const aVecs = take(meta.a_words.length * d);
+  off += (4 - (off % 4)) % 4;
+  const thresholds = [0, 1, 2, 3].map(() => { const a = new Int16Array(buf, off, meta.host_words.length); off += meta.host_words.length * 2; return a; });
+  return new SemanticIndex({
+    pairs: meta.pairs, dims: d, topN: meta.top_n, fullN: meta.full_n, perModMax: meta.per_mod_max, minFraction: meta.min_fraction,
+    hostWords: meta.host_words, hostVecs, qWords: meta.q_words, qVecs, aWords: meta.a_words, aVecs, thresholds,
+  });
+}
+
+/** Parse a semantic.json file (zlib+base64 sections) as written by the desktop app. */
+async function semanticFromJson(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Semantic JSON must be an object.");
+  if (data.pairs == null && !("hosts" in data)) throw new Error("Semantic JSON is missing 'pairs' and 'hosts' data.");
+  if (typeof DecompressionStream === "undefined") throw new Error("This browser cannot decompress semantic JSON");
+  const unz = async (b64) => {
+    const raw = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    return new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer();
+  };
+  const words = async (sec) => (sec && sec.words_b64 ? new TextDecoder().decode(await unz(sec.words_b64)).split(/\r?\n/).filter((x, i, a) => x || i < a.length - 1) : []);
+  const vecs = async (sec) => (sec && sec.vecs_b64 ? new Int8Array(await unz(sec.vecs_b64)) : new Int8Array(0));
+  const hosts = data.hosts || {};
+  let thresholds = null;
+  if (["t50_q_b64", "t150_q_b64", "t50_a_b64", "t150_a_b64"].every((k) => k in hosts)) {
+    thresholds = [];
+    for (const k of ["t50_q_b64", "t150_q_b64", "t50_a_b64", "t150_a_b64"]) thresholds.push(new Int16Array(await unz(hosts[k])));
+  }
+  const idx = new SemanticIndex({
+    pairs: data.pairs || {}, dims: parseInt(data.dims ?? 64, 10), topN: parseInt(data.top_n ?? 150, 10),
+    fullN: parseInt(data.full_n ?? 50, 10), perModMax: Number(data.per_mod_max ?? 0.5), minFraction: Number(data.min_fraction ?? 0.6),
+    hostWords: await words(hosts), hostVecs: await vecs(hosts), qWords: await words(data.mods_q), qVecs: await vecs(data.mods_q),
+    aWords: await words(data.mods_a), aVecs: await vecs(data.mods_a), thresholds,
+  });
+  if (!idx.loaded) throw new Error("Semantic JSON contains no semantic bonus data.");
+  if (thresholds && thresholds[0].length !== idx.hostWords.length) idx.thresholds = null;
+  return idx;
 }
 
 // ---------------------------------------------------------------------------
@@ -437,16 +932,37 @@ function unpackRow(row, names) {
   return u;
 }
 
-function recordsFromRaw(data) {
+function validateUnits(data, requireCursed = false) {
   const raw = Array.isArray(data) ? data : data && data.units;
   if (!Array.isArray(raw)) throw new Error("JSON must contain a list of units.");
   const out = [];
-  for (const u of raw) {
-    if (!u || typeof u !== "object" || !String(u.word || "").trim()) continue;
-    out.push(new UnitRecord(u));
-  }
+  for (const u of raw) if (u && typeof u === "object" && String(u.word ?? "").trim()) out.push(new UnitRecord(u));
   if (!out.length) throw new Error("No word records were found.");
+  if (requireCursed && !out.some((r) => r.isCursed)) throw new Error("No cursed towers were found.");
   return out;
+}
+
+/** Generate cursed tower records from cursed_words.txt (port of build_cursed_units_from_text). */
+function cursedUnitsFromText(text) {
+  const c = CURSE_CONSTANTS;
+  const budgetOf = (w) => c.coef * scrabbleSum(w) * Math.pow(Math.max(1, w.length), c.lengthExp);
+  const anchor = budgetOf(c.anchorWord) || 1;
+  const baseCurse = c.anchorValue * c.bonusScale;
+  const seen = new Set();
+  const units = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const word = line.toLowerCase();
+    if (seen.has(word)) continue;
+    seen.add(word);
+    const rawCurse = baseCurse * Math.pow(Math.max(0.01, budgetOf(word) / anchor), c.curseExp);
+    units.push({
+      word, kind: "TOWER", scrabble: scrabbleSum(word), damage: 5, range: 4, attackInterval: 1, health: 100, armor: 1,
+      specials: [{ name: "curse", value: Math.max(5, pyRound(rawCurse / 5) * 5) }], isCursed: true, curseEffects: CURSE_EFFECTS.slice(),
+    });
+  }
+  return { units };
 }
 
 const parseWordList = (text) => new Set(text.split(/\r?\n/).map((l) => l.trim().toLowerCase()).filter(Boolean));
@@ -457,40 +973,56 @@ const DB = {
   blacklist: new Set(),
   useBlacklist: true,
   units: [],
-  tags: new Set(),
+  byWord: new Map(),
   maxLen: 15,
+  revision: 0,
+  activeUpgrades: {},
+  upgrades: null,
+  semantic: null,
+  semanticState: "idle", // idle | loading | ready | error
+  semanticError: "",
+
+  get activeBlacklist() { return this.useBlacklist ? this.blacklist : new Set(); },
 
   refresh() {
+    const bl = this.activeBlacklist;
+    // Extra records (cursed towers) take precedence over matching base units.
+    const extraByWord = new Map();
+    for (const r of this.extra) if (!extraByWord.has(r.word) && !bl.has(r.word)) extraByWord.set(r.word, r);
     const records = [];
-    const baseWords = new Set();
-    const bl = this.useBlacklist ? this.blacklist : new Set();
-    for (const r of this.base) {
-      baseWords.add(r.word);
-      if (!bl.has(r.word)) records.push(r);
-    }
-    const extraWords = new Set();
-    for (const r of this.extra) {
-      if (baseWords.has(r.word) || extraWords.has(r.word)) continue;
-      extraWords.add(r.word);
-      if (!bl.has(r.word)) records.push(r);
-    }
-    const tags = new Set();
+    const byWord = new Map();
     let maxLen = 2;
-    for (const r of records) {
-      r.tags.forEach((t) => tags.add(t));
+    for (const r of this.base) {
+      if (bl.has(r.word) || extraByWord.has(r.word) || byWord.has(r.word)) continue;
+      records.push(r);
+      byWord.set(r.word, r);
+      if (r.length > maxLen) maxLen = r.length;
+    }
+    for (const [w, r] of extraByWord) {
+      records.push(r);
+      byWord.set(w, r);
       if (r.length > maxLen) maxLen = r.length;
     }
     this.units = records;
-    this.tags = tags;
+    this.byWord = byWord;
     this.maxLen = maxLen;
+    this.applyLetterUpgrades(this.activeUpgrades);
   },
 
-  effectOptions() {
-    const opts = [["", "Any effect / resource"]];
-    const seen = new Set();
-    for (const key of EFFECT_RESOURCE_ORDER) if (this.tags.has(key)) { opts.push([key, prettyName(key)]); seen.add(key); }
-    for (const key of [...this.tags].filter((t) => !seen.has(t)).sort()) opts.push([key, prettyName(key)]);
-    return opts;
+  applyLetterUpgrades(active) {
+    const clean = {};
+    for (const [ch, [bkey, tier, val]] of Object.entries(active)) {
+      const c = ch.toLowerCase();
+      if (c >= "a" && c <= "z" && val > 0) clean[c] = [String(bkey), Number(tier), Number(val)];
+    }
+    this.activeUpgrades = clean;
+    let upgMask = 0;
+    for (const ch of Object.keys(clean)) upgMask |= 1 << (ch.charCodeAt(0) - 97);
+    for (const r of this.units) {
+      if (upgMask && r.mask & upgMask) r.applyLetterUpgrades(clean);
+      else if (r.hasLetterUpgrade) r.resetLetterUpgrades();
+    }
+    this.revision++;
   },
 
   search(q) {
@@ -510,12 +1042,14 @@ const DB = {
     const contCounts = letterCounts(cont);
     const contIdx = [];
     for (let i = 0; i < 26; i++) if (contCounts[i]) contIdx.push(i);
-    const favs = q.favorites || new Set();
+    const favs = q.favorites, used = q.usedWords;
 
     const results = [];
     for (const rec of this.units) {
       if (!q.includeTwo && rec.length === 2) continue;
       if (q.favoritesOnly && !favs.has(rec.word)) continue;
+      if (q.usedOnly && !used.has(rec.word)) continue;
+      if (q.hideUsed && used.has(rec.word)) continue;
       if (!q.kinds.has(rec.kind)) continue;
       if (q.length !== null && rec.length !== q.length) continue;
       if (useRack) {
@@ -529,7 +1063,7 @@ const DB = {
         }
         if (needed > wildcards) continue;
       }
-      if (q.effect && !rec.tags.has(q.effect)) continue;
+      if (q.effect && (rec.kind !== "HARVESTER" || !rec.tags.has(q.effect))) continue;
       const w = rec.word;
       if (starts && !w.startsWith(starts)) continue;
       if (ends && !w.endsWith(ends)) continue;
@@ -543,12 +1077,9 @@ const DB = {
       }
       results.push(rec);
     }
-    sortResults(results, q.sortBy, q.descending, q.groupByLength);
     return results;
   },
 };
-
-const cmpStr = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 function sortResults(results, sortBy, desc, grouped) {
   if (sortBy === "alphabetical") {
@@ -559,15 +1090,15 @@ function sortResults(results, sortBy, desc, grouped) {
     }
     return;
   }
-  if (sortBy === "points") {
+  if (sortBy === "points" || sortBy === "value") {
     if (grouped) {
       results.sort(desc
-        ? (a, b) => b.length - a.length || b.scrabble - a.scrabble || cmpStr(a.word, b.word)
-        : (a, b) => a.length - b.length || a.scrabble - b.scrabble || cmpStr(a.word, b.word));
+        ? (a, b) => b.length - a.length || b.wordValue - a.wordValue || cmpStr(a.word, b.word)
+        : (a, b) => a.length - b.length || a.wordValue - b.wordValue || cmpStr(a.word, b.word));
     } else {
       results.sort(desc
-        ? (a, b) => b.scrabble - a.scrabble || b.length - a.length || cmpStr(a.word, b.word)
-        : (a, b) => a.scrabble - b.scrabble || a.length - b.length || cmpStr(a.word, b.word));
+        ? (a, b) => b.wordValue - a.wordValue || b.length - a.length || cmpStr(a.word, b.word)
+        : (a, b) => a.wordValue - b.wordValue || a.length - b.length || cmpStr(a.word, b.word));
     }
     return;
   }
@@ -580,146 +1111,57 @@ function sortResults(results, sortBy, desc, grouped) {
     const ma = va === null || va === undefined ? 1 : 0, mb = vb === null || vb === undefined ? 1 : 0;
     if (ma !== mb) return ma - mb;
     const na = ma ? 0 : sign * va, nb = mb ? 0 : sign * vb;
-    return na - nb || b.scrabble - a.scrabble || cmpStr(a.word, b.word);
+    return na - nb || b.wordValue - a.wordValue || cmpStr(a.word, b.word);
   });
 }
 
-function sortCombined(results, baseResults, keys, desc, grouped) {
-  const maxChanges = {};
+function sortCombined(results, baseResults, keys, statCounts, desc, grouped) {
+  const scales = [];
   for (const key of keys) {
     let m = 0;
-    for (const r of baseResults) { const v = r.positiveChange(key) || 0; if (v > m) m = v; }
-    maxChanges[key] = m;
+    if (key === "curse") m = statCounts[STAT_FILTERS.findIndex(([k]) => k === "curse")] > 0 ? 1 : 0;
+    else for (const r of baseResults) if (r.positiveMask & BIT[key]) { const v = r.positiveChange(key); if (v !== null && v > m) m = v; }
+    if (m > 0) scales.push([key, 1 / m]);
   }
-  const score = new Map(results.map((r) => [r, keys.reduce((s, k) => (maxChanges[k] > 0 ? s + (r.positiveChange(k) || 0) / maxChanges[k] : s), 0)]));
+  const score = new Map(results.map((r) => [r, scales.reduce((s, [k, inv]) => { const v = r.positiveChange(k); return v !== null ? s + v * inv : s; }, 0)]));
   const sign = desc ? -1 : 1;
   results.sort((a, b) => {
     if (grouped) { const d = sign * (a.length - b.length); if (d) return d; }
-    return sign * (score.get(a) - score.get(b)) || b.scrabble - a.scrabble || cmpStr(a.word, b.word);
+    return sign * (score.get(a) - score.get(b)) || b.wordValue - a.wordValue || cmpStr(a.word, b.word);
   });
-}
-
-// ---------------------------------------------------------------------------
-// Clever mode: combinations of words that use every available letter exactly
-// ---------------------------------------------------------------------------
-const CLEVER_LIMIT = 50000;
-
-function findExactWordCombinations(records, available, includeTwo) {
-  const rack = cleanRack(available);
-  if (!rack) return { combos: [], truncated: false };
-  const rackCounts = new Array(26).fill(0);
-  let wildcards = 0;
-  for (const ch of rack) {
-    if (ch === "?" || ch === "*") wildcards++;
-    else rackCounts[ch.charCodeAt(0) - 97]++;
-  }
-  const rackLen = rack.length;
-  const minLen = includeTwo ? 2 : 3;
-  const candidates = [];
-  const byLetter = Array.from({ length: 26 }, () => []);
-  const sorted = [...records].sort((a, b) => cmpStr(a.word, b.word));
-  for (const rec of sorted) {
-    if (rec.length < minLen || rec.length > rackLen || !/^[a-z]+$/.test(rec.word)) continue;
-    let over = 0;
-    for (let i = 0; i < 26; i++) over += Math.max(0, rec.counts[i] - rackCounts[i]);
-    if (over > wildcards) continue;
-    const idx = candidates.length;
-    candidates.push(rec);
-    for (let i = 0; i < 26; i++) if (rec.counts[i]) byLetter[i].push(idx);
-  }
-  if (!candidates.length) return { combos: [], truncated: false };
-
-  const memo = new Map();
-  let work = 0;
-  const ABORT = {};
-
-  function solve(remaining, wildLeft) {
-    const key = remaining.join(",") + "|" + wildLeft;
-    const cached = memo.get(key);
-    if (cached) return cached;
-    let remLen = wildLeft;
-    for (const c of remaining) remLen += c;
-    if (remLen === 0) return [[]];
-    if (remLen < minLen) return [];
-
-    let pivot = -1;
-    for (let i = 0; i < 26; i++) {
-      if (remaining[i] && (pivot < 0 || byLetter[i].length < byLetter[pivot].length)) pivot = i;
-    }
-    const indexes = pivot >= 0 ? byLetter[pivot] : candidates.map((_, i) => i);
-    const found = new Map();
-    for (const ci of indexes) {
-      const rec = candidates[ci];
-      if (rec.length > remLen) continue;
-      const next = new Array(26);
-      let need = 0;
-      for (let i = 0; i < 26; i++) {
-        const used = Math.min(remaining[i], rec.counts[i]);
-        next[i] = remaining[i] - used;
-        need += rec.counts[i] - used;
-      }
-      if (need > wildLeft) continue;
-      for (const suffix of solve(next, wildLeft - need)) {
-        const combo = [ci, ...suffix].sort((a, b) => a - b);
-        found.set(combo.join(","), combo);
-        if (++work > CLEVER_LIMIT * 20) throw ABORT;
-      }
-    }
-    const result = [...found.values()].sort(cmpIntArrays);
-    memo.set(key, result);
-    return result;
-  }
-
-  try {
-    let combos = solve(rackCounts, wildcards);
-    const truncated = combos.length > CLEVER_LIMIT;
-    if (truncated) combos = combos.slice(0, CLEVER_LIMIT);
-    return { combos: combos.map((c) => c.map((i) => candidates[i])), truncated };
-  } catch (e) {
-    if (e === ABORT) return { combos: [], truncated: true };
-    throw e;
-  }
-}
-
-function cmpIntArrays(a, b) {
-  const n = Math.min(a.length, b.length);
-  for (let i = 0; i < n; i++) if (a[i] !== b[i]) return a[i] - b[i];
-  return a.length - b.length;
 }
 
 // ---------------------------------------------------------------------------
 // Persistence
 // ---------------------------------------------------------------------------
-function loadFavorites() {
-  try {
-    const list = JSON.parse(localStorage.getItem(FAVORITES_KEY) || "[]");
-    return new Set(Array.isArray(list) ? list.filter((w) => typeof w === "string") : []);
-  } catch { return new Set(); }
+function loadJson(key, fallback) {
+  try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; }
 }
-
-function saveFavorites() {
-  try { localStorage.setItem(FAVORITES_KEY, JSON.stringify([...state.favorites].sort())); }
-  catch { toast("Could not save favorites in this browser.", "err"); }
+function saveJson(key, value, errMsg) {
+  try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+  catch { if (errMsg) toast(errMsg, "err"); return false; }
 }
-
-function loadPrefs() {
-  try { return JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") || {}; } catch { return {}; }
-}
+const loadWordSet = (key) => { const l = loadJson(key, []); return new Set(Array.isArray(l) ? l.filter((w) => typeof w === "string") : []); };
+const saveFavorites = () => saveJson(STORE.favorites, [...state.favorites].sort(), "Could not save favorites in this browser.");
+const saveUsed = () => saveJson(STORE.used, [...state.usedWords].sort(), "Could not save used words in this browser.");
+const saveUpgrades = () => saveJson(STORE.upgrades, state.letterUpgrades);
 
 function savePrefs() {
-  const p = {
+  saveJson(STORE.prefs, {
     kinds: [...state.kinds], sortMode: state.sortMode, descending: state.descending,
     groupByLength: state.groupByLength, includeTwo: state.includeTwo, useBlacklist: DB.useBlacklist,
-  };
-  try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch { /* ignore */ }
+  });
 }
 
 // ---------------------------------------------------------------------------
 // UI state
 // ---------------------------------------------------------------------------
-const prefs = loadPrefs();
+const prefs = loadJson(STORE.prefs, {}) || {};
+const storedUpgrades = loadJson(STORE.upgrades, {});
 const state = {
-  favorites: loadFavorites(),
+  favorites: loadWordSet(STORE.favorites),
+  usedWords: loadWordSet(STORE.used),
+  dictionaryUrl: normalizeDictionaryUrl(loadJson(STORE.dictionary, DEFAULT_DICTIONARY_URL)),
   applied: { letters: "", contains: "", inOrder: false, exact: false, starts: "", ends: "", length: null, effect: "" },
   form: { inOrder: false, exact: false },
   kinds: new Set(Array.isArray(prefs.kinds) ? prefs.kinds : ["TOWER", "HARVESTER", "MOD"]),
@@ -730,17 +1172,27 @@ const state = {
   includeTwo: !!prefs.includeTwo,
   clever: false,
   favoritesOnly: false,
+  usedOnly: false,
+  hideUsed: false,
   statFilters: new Set(),
   statCounts: new Array(STAT_FILTERS.length).fill(0),
+  letterUpgrades: storedUpgrades && typeof storedUpgrades === "object" && !Array.isArray(storedUpgrades) ? storedUpgrades : {},
+  selectedUpgradeLetter: null,
   matches: [],
   combos: [],
   combosTruncated: false,
+  cleverSearching: false,
+  cleverGen: 0,
   visibleLimit: PAGE_SIZE,
   collapsed: new Set(), // "length:7" or "clever:2"
   groupLimits: new Map(),
   open: new Set(), // words whose detail panel is open
+  openCombos: new Set(), // "wc:index"
+  semUi: new Map(), // word -> { filter, limit }
 };
 DB.useBlacklist = prefs.useBlacklist !== false;
+
+const hasUsedWords = () => state.usedWords.size > 0;
 
 function formSnapshot() {
   const len = $("sel-length").value;
@@ -759,16 +1211,57 @@ function formSnapshot() {
 const sameQuery = (a, b) => Object.keys(a).every((k) => a[k] === b[k]);
 
 // ---------------------------------------------------------------------------
+// Clever mode (runs in a Web Worker so the page stays responsive)
+// ---------------------------------------------------------------------------
+let cleverWorker = null;
+
+function stopCleverWorker() {
+  if (cleverWorker) { cleverWorker.terminate(); cleverWorker = null; }
+}
+
+function runClever(records, letters, includeTwo) {
+  return new Promise((resolve) => {
+    const words = records.map((r) => r.word);
+    const finish = ({ combos, truncated }) => resolve({ combos: combos.map((c) => c.map((i) => records[i])), truncated });
+    stopCleverWorker();
+    try {
+      cleverWorker = new Worker("solver.js");
+    } catch {
+      cleverWorker = null;
+    }
+    if (!cleverWorker) {
+      setTimeout(() => finish(findExactWordCombinations(words, letters, includeTwo)), 10);
+      return;
+    }
+    const worker = cleverWorker;
+    worker.onmessage = (e) => { if (cleverWorker === worker) cleverWorker = null; worker.terminate(); finish(e.data); };
+    worker.onerror = (e) => {
+      e.preventDefault();
+      if (cleverWorker === worker) cleverWorker = null;
+      worker.terminate();
+      finish(findExactWordCombinations(words, letters, includeTwo));
+    };
+    worker.postMessage({ id: 0, words, letters, includeTwo });
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Search + render
 // ---------------------------------------------------------------------------
-function runSearch(resetPagination = true) {
+function resetPagination() {
+  state.visibleLimit = PAGE_SIZE;
+  state.collapsed.clear();
+  state.groupLimits.clear();
+  state.open.clear();
+  state.openCombos.clear();
+}
+
+function runSearch(reset = true) {
   const q = state.applied;
-  if (resetPagination) {
-    state.visibleLimit = PAGE_SIZE;
-    state.collapsed.clear();
-    state.groupLimits.clear();
-    state.open.clear();
-  }
+  if (reset) resetPagination();
+  const gen = ++state.cleverGen;
+  stopCleverWorker();
+  state.cleverSearching = false;
   const hasRack = cleanRack(q.letters).length > 0;
   if (!DB.units.length || (state.clever && !hasRack)) {
     state.matches = [];
@@ -781,8 +1274,9 @@ function runSearch(resetPagination = true) {
 
   const baseSort = state.sortMode === "alphabetical" ? "alphabetical" : state.sortBy === "combined_stats" ? "points" : state.sortBy;
   const base = DB.search({
-    ...q, favoritesOnly: state.favoritesOnly, favorites: state.favorites, kinds: state.kinds,
-    sortBy: baseSort, descending: state.descending, groupByLength: state.groupByLength, includeTwo: state.includeTwo,
+    ...q, favoritesOnly: state.favoritesOnly, favorites: state.favorites,
+    usedOnly: state.usedOnly, hideUsed: state.hideUsed, usedWords: state.usedWords,
+    kinds: q.effect ? new Set(["HARVESTER"]) : state.kinds, includeTwo: state.includeTwo,
   });
 
   const counts = new Array(STAT_FILTERS.length).fill(0);
@@ -795,27 +1289,48 @@ function runSearch(resetPagination = true) {
   const selected = STAT_FILTERS.map(([k]) => k).filter((k) => state.statFilters.has(k));
   let matches = base;
   if (selected.length) {
-    matches = base.filter((r) => selected.every((k) => r.hasPositive(k)));
+    const req = selected.reduce((m, k) => m | BIT[k], 0);
+    matches = base.filter((r) => (r.positiveMask & req) === req);
+  }
+  if (!state.clever) {
     if (selected.length > 1 && state.sortBy === "combined_stats" && state.sortMode === "value") {
-      sortCombined(matches, base, selected, state.descending, state.groupByLength);
+      sortCombined(matches, base, selected, counts, state.descending, state.groupByLength);
+    } else {
+      sortResults(matches, baseSort, state.descending, state.groupByLength);
     }
   }
   state.matches = matches;
+
   if (state.clever) {
-    const { combos, truncated } = findExactWordCombinations(matches, q.letters, state.includeTwo);
-    state.combos = combos;
-    state.combosTruncated = truncated;
-  } else {
     state.combos = [];
     state.combosTruncated = false;
+    state.cleverSearching = true;
+    finishRender();
+    runClever(matches, q.letters, state.includeTwo).then(({ combos, truncated }) => {
+      if (gen !== state.cleverGen || !state.clever) return;
+      state.cleverSearching = false;
+      state.combos = combos;
+      state.combosTruncated = truncated;
+      finishRender();
+    });
+    return;
   }
+  state.combos = [];
+  state.combosTruncated = false;
   finishRender();
 }
 
 function finishRender() {
-  const n = state.clever ? state.combos.length : state.matches.length;
-  const noun = state.clever ? (n === 1 ? "combination" : "combinations") : n === 1 ? "word" : "words";
-  $("lbl-result-count").textContent = `${fmtInt(n)}${state.combosTruncated ? "+" : ""} ${noun} found`;
+  const lbl = $("lbl-result-count");
+  if (state.clever) {
+    const n = state.combos.length;
+    const noun = n === 1 ? "combination" : "combinations";
+    lbl.textContent = state.cleverSearching ? "Searching combinations…"
+      : state.combosTruncated ? `${fmtInt(n)}+ ${noun} found (limit reached)` : `${fmtInt(n)} ${noun} found`;
+  } else {
+    const n = state.matches.length;
+    lbl.textContent = `${fmtInt(n)} ${n === 1 ? "word" : "words"} found`;
+  }
   renderStatFilters();
   renderBanner();
   renderResults();
@@ -823,18 +1338,17 @@ function finishRender() {
 }
 
 function renderStatFilters() {
-  const el = $("stat-filters");
-  el.innerHTML = STAT_FILTERS.map(([key, label, color], i) => {
+  $("stat-filters").innerHTML = STAT_FILTERS.map(([key, label, color], i) => {
     const on = state.statFilters.has(key);
     const count = state.statCounts[i];
-    const bg = on ? color : lighten(color);
-    return `<button type="button" class="chip${on ? " on" : ""}${count || on ? "" : " zero"}" data-stat="${key}" style="background:${bg}" aria-pressed="${on}"><span class="count">${fmtInt(count)}</span>${label}</button>`;
+    const tip = STAT_FILTER_TOOLTIPS[key] ? ` title="${escapeHtml(STAT_FILTER_TOOLTIPS[key])}"` : "";
+    return `<button type="button" class="chip${on ? " on" : ""}${count || on ? "" : " zero"}" data-stat="${key}" style="background:${on ? color : lighten(color)}" aria-pressed="${on}"${tip}><span class="count">${fmtInt(count)}</span>${label}</button>`;
   }).join("");
 }
 
 function renderBanner() {
   const fav = $("lbl-fav-count"), cur = $("lbl-curse-count");
-  if (!cleanRack($("inp-letters").value).length) { fav.hidden = cur.hidden = true; return; }
+  if (!cleanRack(state.applied.letters).length) { fav.hidden = cur.hidden = true; return; }
   const f = state.matches.filter((r) => state.favorites.has(r.word)).length;
   const c = state.matches.filter((r) => r.isCursed).length;
   fav.hidden = f === 0;
@@ -853,10 +1367,19 @@ function activeStat() {
   return state.sortMode === "value" && !["points", "combined_stats"].includes(state.sortBy) ? state.sortBy : null;
 }
 
+function comboGroups() {
+  const byCount = new Map();
+  for (const c of state.combos) {
+    if (!byCount.has(c.length)) byCount.set(c.length, []);
+    byCount.get(c.length).push(c);
+  }
+  return new Map([...byCount.entries()].sort((a, b) => a[0] - b[0]));
+}
+
 function groupTotals() {
   const totals = new Map();
   if (state.clever) {
-    for (const c of state.combos) totals.set(`clever:${c.length}`, (totals.get(`clever:${c.length}`) || 0) + 1);
+    for (const [wc, list] of comboGroups()) totals.set(`clever:${wc}`, list.length);
     return totals;
   }
   if (!state.groupByLength) return totals;
@@ -881,34 +1404,33 @@ function syncCollapseButton() {
 }
 
 function renderResults() {
+  renderResultsHtml();
+  hydrateSemanticSections($("results"));
+}
+
+function renderResultsHtml() {
   const el = $("results");
   const html = [];
   if (state.clever) {
+    if (state.cleverSearching) {
+      el.innerHTML = `<div class="empty row" style="justify-content:center"><div class="spinner clever-spin"></div><div class="bold">Searching combinations…</div></div>`;
+      return;
+    }
     if (!state.combos.length) {
       const hasRack = cleanRack(state.applied.letters).length > 0;
-      const msg = state.combosTruncated
-        ? "Too many possible combinations. Add more filters or use fewer letters."
-        : hasRack ? "No combination uses every available letter." : "Enter available letters and press FIND WORDS.";
-      html.push(emptyHtml("No combinations found.", msg));
-    } else {
-      const byCount = new Map();
-      for (const c of state.combos) {
-        if (!byCount.has(c.length)) byCount.set(c.length, []);
-        byCount.get(c.length).push(c);
-      }
-      const keys = [...byCount.keys()].sort((a, b) => a - b);
-      for (const wc of keys) {
-        const list = byCount.get(wc);
-        const key = `clever:${wc}`;
-        const vis = groupVisible(key, list.length, keys.length);
-        const body = list.slice(0, vis).map((combo) =>
-          `<div class="combo">${combo.map((r, i) => `${i ? '<span class="plus">+</span>' : ""}<span class="w c-${r.meta.cls}">${r.upper}</span><span class="k c-${r.meta.cls}">(${r.meta.display})</span>`).join("")}</div>`
-        ).join("");
-        html.push(groupHtml(key, `${wc} ${wc === 1 ? "WORD" : "WORDS"} PER COMBINATION`, vis, list.length, body));
-      }
-      if (state.combosTruncated) html.push(`<p class="small muted center">Showing the first ${fmtInt(CLEVER_LIMIT)} combinations.</p>`);
-      html.push(groupedFooter("combinations"));
+      el.innerHTML = emptyHtml("No combinations found.", hasRack ? "No combination uses every available letter." : "Enter available letters and press FIND WORDS.");
+      return;
     }
+    if (state.combosTruncated)
+      html.push(`<p class="small bold clever-note">Showing the first ${fmtInt(state.combos.length)} combinations (shortest word counts first). Add more filters to narrow results.</p>`);
+    const groups = comboGroups();
+    for (const [wc, list] of groups) {
+      const key = `clever:${wc}`;
+      const vis = groupVisible(key, list.length, groups.size);
+      const body = list.slice(0, vis).map((combo, i) => comboHtml(combo, `${wc}:${i}`)).join("");
+      html.push(groupHtml(key, `${wc} ${wc === 1 ? "WORD" : "WORDS"} PER COMBINATION`, vis, list.length, body));
+    }
+    html.push(groupedFooter("combinations"));
     el.innerHTML = html.join("");
     return;
   }
@@ -939,12 +1461,11 @@ function renderResults() {
     return;
   }
 
-  const limit = state.visibleLimit - (valid ? 1 : 0);
-  const visible = rest.slice(0, limit);
+  const visible = rest.slice(0, state.visibleLimit - (valid ? 1 : 0));
   for (const r of visible) html.push(unitHtml(r, stat));
   const remaining = rest.length - visible.length;
   if (remaining > 0) {
-    html.push(`<div class="more-row"><span class="small bold muted">Showing ${fmtInt(visible.length + (valid ? 1 : 0))} of ${fmtInt(matches.length)} words</span>
+    html.push(`<div class="more-row"><span class="small bold muted">Showing ${fmtInt(visible.length)} of ${fmtInt(matches.length)} words</span>
       <button type="button" class="pill" data-action="more">SHOW ${fmtInt(Math.min(PAGE_SIZE, remaining))} MORE</button>
       ${remaining <= 600 ? `<button type="button" class="pill pill-blue" data-action="all">SHOW ALL (${fmtInt(matches.length)})</button>` : ""}</div>`);
   }
@@ -981,34 +1502,71 @@ function groupedFooter(noun) {
     ${total - visible <= 600 ? `<button type="button" class="pill pill-blue" data-action="groups-all">SHOW ALL (${fmtInt(total)})</button>` : ""}</div>`;
 }
 
-function unitHtml(rec, stat) {
+/** Word title with upgraded letters highlighted in their tier colors. */
+function wordTitleHtml(rec, cls) {
+  const active = DB.activeUpgrades;
+  const cat = DB.upgrades;
+  if (!Object.keys(active).length || ![...rec.word].some((ch) => ch in active)) return `<span class="${cls}">${rec.upper}</span>`;
+  const parts = [...rec.upper].map((ch) => {
+    const upg = active[ch.toLowerCase()];
+    if (!upg) return escapeHtml(ch);
+    const [bkey, tier, val] = upg;
+    const t = cat ? cat.tierInfo(tier) : DEFAULT_TIERS[tier] || DEFAULT_TIERS[1];
+    const tip = `${ch}: ${t.name} ${cat ? cat.buffLabel(bkey) : prettyName(bkey)} (${cat ? cat.formatValue(bkey, val) : `+${fmtNum(val, 2)}`})`;
+    return `<span class="upg-ch" style="background:${t.color};border-color:${t.border}" title="${escapeHtml(tip)}">${escapeHtml(ch)}</span>`;
+  });
+  return `<span class="${cls}">${parts.join("")}</span>`;
+}
+
+const usedMark = (rec) => (hasUsedWords() && state.usedWords.has(rec.word) ? `<span class="used-mark" title="Used before" aria-label="Used before">✓</span>` : "");
+
+function unitHeaderHtml(rec, { chevron, preview, open }) {
   const m = rec.meta;
   const fav = state.favorites.has(rec.word);
-  const open = state.open.has(rec.word);
-  const preview = rec.previewStats(stat).map(([v, l, t], i) =>
-    `${i ? '<span class="dot">·</span>' : ""}<span><span class="${t}">${escapeHtml(v)}</span>${l ? ` ${escapeHtml(l)}` : ""}</span>`).join("");
-  return `<div class="unit k-${m.cls}${open ? " open" : ""}" data-word="${rec.word}" tabindex="0" role="button" aria-expanded="${open}">
-    <div class="unit-top">
+  const previewHtml = preview
+    ? `<div class="preview"${open ? " hidden" : ""}>${preview.map(([v, l, t], i) =>
+      `${i ? '<span class="dot">·</span>' : ""}<span><span class="${t}">${escapeHtml(v)}</span>${l ? ` ${escapeHtml(l)}` : ""}</span>`).join("")}</div>`
+    : "";
+  return `<div class="unit-top">
       <div class="unit-left">
         <div class="unit-title">
           <button type="button" class="heart${fav ? " on" : ""}" data-action="fav" title="${fav ? "Remove from" : "Add to"} favorites" aria-label="Favorite ${rec.word}">${fav ? "♥" : "♡"}</button>
-          <span class="unit-word c-${m.cls}">${rec.upper}</span><span class="unit-kind c-${m.cls}">(${m.display})</span>
+          ${wordTitleHtml(rec, `unit-word c-${m.cls}`)}<span class="unit-kind c-${m.cls}">(${m.display})</span>${usedMark(rec)}
         </div>
-        <div class="preview"${open ? " hidden" : ""}>${preview}</div>
+        ${previewHtml}
       </div>
       <div class="unit-right">
         <div class="actions">
-          <button type="button" class="mini" data-action="use" title="Copy word and remove its letters from Available Letters">USE</button>
-          <a class="mini" href="https://onelook.com/?w=${encodeURIComponent(rec.word)}" target="_blank" rel="noopener" title="Look up the definition on OneLook" data-action="def">DEF</a>
+          <button type="button" class="mini" data-action="use" title="Copy word, remove its letters from Available Letters, and refresh">USE</button>
+          <a class="mini" href="${escapeHtml(buildDefinitionUrl(state.dictionaryUrl, rec.word))}" target="_blank" rel="noopener" title="Open definition for '${rec.word}'" data-action="def">DEFINITION</a>
         </div>
         <div class="pts-col">
-          <div class="pts-row"><span class="pts">${rec.scrabble} PTS</span><span class="chev">${open ? "▾" : "▸"}</span></div>
-          <span class="letters">${rec.length} letters</span>
+          <div class="pts-row"><span class="pts">${fmtNum(rec.wordValue, 1)} VALUE</span>${chevron ? `<span class="chev">${open ? "▾" : "▸"}</span>` : ""}</div>
+          <span class="letters${chevron ? "" : " no-chev"}">${rec.length} letters</span>
         </div>
       </div>
-    </div>
+    </div>`;
+}
+
+function unitHtml(rec, stat) {
+  const open = state.open.has(rec.word);
+  return `<div class="unit k-${rec.meta.cls}${open ? " open" : ""}" data-word="${rec.word}" tabindex="0" role="button" aria-expanded="${open}">
+    ${unitHeaderHtml(rec, { chevron: true, preview: rec.previewStats(stat), open })}
     ${open ? detailsHtml(rec) : ""}
   </div>`;
+}
+
+function comboHtml(combo, key) {
+  const open = state.openCombos.has(key);
+  const words = combo.map((r, i) => `${i ? '<span class="plus">+</span>' : ""}<span class="combo-word">${wordTitleHtml(r, `w c-${r.meta.cls}`)}<span class="k c-${r.meta.cls}">(${r.meta.display})</span>${usedMark(r)}</span>`).join("");
+  const total = combo.reduce((s, r) => s + r.wordValue, 0);
+  const details = open
+    ? `<div class="combo-details">${combo.map((r) => `<div class="combo-unit k-${r.meta.cls}" data-word="${r.word}">${unitHeaderHtml(r, { chevron: false })}${detailsHtml(r)}</div>`).join("")}</div>`
+    : "";
+  return `<div class="combo${open ? " open" : ""}" data-combo="${key}" tabindex="0" role="button" aria-expanded="${open}">
+    <div class="combo-top"><div class="combo-words">${words}</div>
+      <div class="pts-row"><span class="pts">${fmtNum(total, 1)} VALUE</span><span class="chev">${open ? "▾" : "▸"}</span></div></div>
+    ${details}</div>`;
 }
 
 function cmpTone(val, def) {
@@ -1016,45 +1574,50 @@ function cmpTone(val, def) {
   return val > def + 0.01 ? "pos" : val < def - 0.01 ? "neg" : "neutral";
 }
 
-function line(valHtml, label, extra = "") {
-  return `<div class="line"><span class="pos">${escapeHtml(valHtml)}</span><span>${escapeHtml(label)}</span>${extra}</div>`;
-}
+const lineHtml = (val, label, extra = "") => `<div class="line"><span class="pos">${escapeHtml(val)}</span><span>${escapeHtml(label)}</span>${extra}</div>`;
+const gridHtml = (items) => `<div class="stat-grid">${items.map(([l, v, t]) => `<div><span class="lbl">${l}:</span> <span class="${t}">${escapeHtml(v)}</span></div>`).join("")}</div>`;
+const sepHtml = (label) => `<hr><span class="field-lbl">${label}</span>`;
 
-function grid(items) {
-  return `<div class="stat-grid">${items.map(([l, v, t]) => `<div><span class="lbl">${l}:</span> <span class="${t}">${escapeHtml(v)}</span></div>`).join("")}</div>`;
+function difficultyHtml(rec) {
+  if (!rec.difficulty) return "";
+  return `<div class="difficulty"><span class="muted">Difficulty:</span> <b style="color:${DIFFICULTY_COLORS[rec.difficulty] || "#111"}">${rec.difficulty}</b></div>`;
 }
 
 function detailsHtml(rec) {
   const h = [];
   if (rec.kind === "TOWER") {
-    for (const [name, val] of rec.specials)
-      h.push(line(`+${fmtNum(val, 2)}`, prettyName(name), name === "crit" ? `<span>(${formatCritSummary(val)})</span>` : ""));
+    if (rec.specials.length || rec.difficulty) {
+      const lines = rec.specials.map(([name, val]) =>
+        lineHtml(`+${fmtNum(val, 2)}`, prettyName(name), name === "crit" ? `<span>(${formatCritSummary(val)})</span>` : "")).join("");
+      h.push(`<div class="detail-head"><div class="col">${lines}</div>${difficultyHtml(rec)}</div>`);
+    }
     if (rec.isCursed && rec.curseEffects.length) {
-      h.push(`<hr><span class="field-lbl">Possible curse effects</span>`);
+      h.push(sepHtml("Possible curse effects"));
       h.push(rec.curseEffects.map((e) => `<div class="line">${escapeHtml(prettyName(e))}</div>`).join(""));
     }
-    h.push(`<hr><span class="field-lbl">Tower stats</span>`);
-    const T = TOWER_DEFAULTS;
-    h.push(grid([
+    h.push(sepHtml("Tower stats"));
+    h.push(gridHtml([
       ["Damage", fmtNum(rec.damage, 2), cmpTone(rec.damage, T.damage)],
-      ["DPS", fmtNum(rec.dps, 2), cmpTone(rec.dps, 5.5)],
+      ["DPS", fmtNum(rec.dps, 2), cmpTone(rec.dps, T.dps)],
       ["Attack Speed", `${fmtNum(rec.attackSpeed, 2)} (${fmtNum(rec.attacksPerSecond, 2)}/sec)`, cmpTone(rec.attackSpeed, T.attackSpeed)],
       ["Range", fmtNum(rec.range, 2), cmpTone(rec.range, T.range)],
       ["HP", fmtNum(rec.health, 1), cmpTone(rec.health, T.health)],
       ["Armor", fmtNum(rec.armor, 2), cmpTone(rec.armor, T.armor)],
     ]));
   } else if (rec.kind === "HARVESTER") {
-    if (rec.harvestResources.length) {
-      h.push(`<div class="row wrap" style="gap:16px">${rec.harvestResources.map((res) => {
-        const [letter, fg, bg] = RESOURCE_COLORS[res] || ["?", "#111", "#ccc"];
-        return `<span class="row gap-sm"><span class="res-dot" style="background:${bg};color:${fg}">${letter}</span><span class="bold small">Resource ${escapeHtml(titleCase(res))}</span></span>`;
-      }).join("")}</div>`);
+    if (rec.harvestResources.length || rec.specials.length || rec.difficulty) {
+      const res = rec.harvestResources.length
+        ? `<div class="row wrap" style="gap:16px;padding-bottom:4px">${rec.harvestResources.map((r) => {
+          const [letter, fg, bg] = RESOURCE_COLORS[r] || ["?", "#111", "#ccc"];
+          return `<span class="row gap-sm"><span class="res-dot" style="background:${bg};color:${fg}">${letter}</span><span class="bold small">Resource ${escapeHtml(titleCase(r))}</span></span>`;
+        }).join("")}</div>`
+        : "";
+      const lines = rec.specials.map(([name, val]) => lineHtml(`+${fmtNum(val, 2)}`, prettyName(name))).join("");
+      h.push(`<div class="detail-head"><div class="col">${res}${lines}</div>${difficultyHtml(rec)}</div>`);
     }
-    for (const [name, val] of rec.specials) h.push(line(`+${fmtNum(val, 2)}`, prettyName(name)));
-    h.push(`<hr><span class="field-lbl">Harvester stats</span>`);
-    const H = HARVESTER_DEFAULTS;
+    h.push(sepHtml("Harvester stats"));
     const arm = rec.armor ?? 0;
-    h.push(grid([
+    h.push(gridHtml([
       ["Harvest Amount", fmtNum(rec.harvestAmount, 2), cmpTone(rec.harvestAmount, H.harvestAmount)],
       ["Harvest Speed", `${fmtNum(rec.harvestSpeed, 2)}/s (${fmtNum(rec.harvestInterval, 3)}s)`, cmpTone(rec.harvestSpeed, 1 / 3.2)],
       ["Harvest Rate", `${fmtNum(rec.harvestRate, 2)}/s`, cmpTone(rec.harvestRate, 2 / 3.2)],
@@ -1067,32 +1630,118 @@ function detailsHtml(rec) {
     h.push(`<div class="small muted">No modifier effects defined.</div>`);
   } else {
     for (const [stat, op, val] of rec.deltas) {
-      const v = op === "mult" ? `×${fmtNum(val, 3)}` : `+${fmtNum(val, 2)}`;
       let extra = op ? `<span class="tiny muted">(${escapeHtml(op.toLowerCase() === "grant" ? "add" : op)})</span>` : "";
       if (stat === "crit") extra += `<span>(${formatCritSummary(val)})</span>`;
-      h.push(line(v, prettyName(stat), extra));
+      h.push(lineHtml(fmtDelta(op, val), prettyName(stat), extra));
     }
   }
+  if (rec.hasLetterUpgrade && Object.keys(DB.activeUpgrades).length) h.push(upgradeBreakdownHtml(rec));
+  h.push(semanticSectionHtml(rec));
   return `<div class="details">${h.join("")}</div>`;
 }
 
-/** Re-render while keeping the page from jumping. */
-function rerenderKeepScroll() {
-  const y = window.scrollY;
-  renderResults();
-  syncCollapseButton();
-  window.scrollTo(0, y);
+function upgradeBreakdownHtml(rec) {
+  const active = DB.activeUpgrades, cat = DB.upgrades;
+  const seen = new Set();
+  const chips = [];
+  for (const ch of rec.word) {
+    if (seen.has(ch) || !(ch in active)) continue;
+    seen.add(ch);
+    const [bkey, tier, val] = active[ch];
+    const cnt = rec.counts[ch.charCodeAt(0) - 97];
+    const t = cat ? cat.tierInfo(tier) : DEFAULT_TIERS[tier] || DEFAULT_TIERS[1];
+    const valStr = cat ? cat.formatValue(bkey, val * cnt) : `+${fmtNum(val * cnt, 2)}`;
+    chips.push(`<span class="upg-chip" style="background:${t.color};border-color:${t.border}">${ch.toUpperCase()}${cnt > 1 ? ` ×${cnt}` : ""}: ${escapeHtml(valStr)} ${escapeHtml(cat ? cat.buffLabel(bkey) : prettyName(bkey))}</span>`);
+  }
+  if (!chips.length) return "";
+  return `${sepHtml("Letter upgrades applied")}<div class="row wrap gap-sm">${chips.join("")}</div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Semantic bonus section (inside details)
+// ---------------------------------------------------------------------------
+function semUi(word) {
+  if (!state.semUi.has(word)) state.semUi.set(word, { filter: "", limit: SEMANTIC_PAGE_SIZE });
+  return state.semUi.get(word);
+}
+
+function semanticSectionHtml(rec) {
+  if (DB.semanticState === "idle") loadSemantic();
+  if (DB.semanticState === "error") return "";
+  const ui = semUi(rec.word);
+  return `<div class="sem" data-sem="${rec.word}"><hr><div class="sem-head"><span class="field-lbl sem-title"></span>
+    <input type="search" class="text-input sem-filter" placeholder="SEARCH" value="${escapeHtml(ui.filter)}" aria-label="Search semantic bonuses for ${rec.word}" hidden></div>
+    <div class="sem-body"></div></div>`;
+}
+
+/** Fill every rendered semantic section (called after render and after the data loads). */
+function hydrateSemanticSections(root = document) {
+  for (const el of root.querySelectorAll(".sem[data-sem]")) fillSemanticSection(el);
+}
+
+function fillSemanticSection(el) {
+  const word = el.dataset.sem;
+  const rec = DB.byWord.get(word);
+  const title = el.querySelector(".sem-title"), input = el.querySelector(".sem-filter"), body = el.querySelector(".sem-body");
+  if (!rec || !title) return;
+  if (DB.semanticState === "error") { el.remove(); return; }
+  if (DB.semanticState !== "ready") {
+    title.textContent = "Semantic bonuses (loading…)";
+    input.hidden = true;
+    body.innerHTML = `<div class="row small muted"><div class="spinner tiny-spin"></div>Downloading semantic bonus data (about 8 MB, only once)…</div>`;
+    return;
+  }
+  const all = DB.semantic.bonusesFor(rec, DB.activeBlacklist);
+  const ui = semUi(word);
+  const q = ui.filter.trim().toLowerCase();
+  const filtered = q ? all.filter(([w]) => w.includes(q)) : all;
+  title.textContent = `Semantic bonuses (${fmtInt(all.length)} total)`;
+  input.hidden = all.length === 0;
+  if (!filtered.length) {
+    body.innerHTML = `<div class="small muted">${q ? "No matching semantic bonuses." : "No semantic bonuses for this word."}</div>`;
+    return;
+  }
+  const isMod = rec.kind === "MOD";
+  const visible = filtered.slice(0, ui.limit);
+  const chips = visible.map(([w, pct]) => {
+    const p = DB.byWord.get(w);
+    const color = p ? p.meta.color : (isMod ? KIND_META.TOWER : KIND_META.MOD).color;
+    return `<span class="sem-chip" style="border-color:${color}"><span style="color:${color}">${escapeHtml(w.toUpperCase())}</span><span class="sem-pct">+${pct}%</span></span>`;
+  }).join("");
+  const rem = filtered.length - visible.length;
+  body.innerHTML = `<div class="sem-list">${chips}</div>${rem > 0
+    ? `<div class="row between"><span class="tiny muted">Showing ${fmtInt(visible.length)} of ${fmtInt(filtered.length)}</span><button type="button" class="pill small-pill" data-action="sem-more">SHOW ${Math.min(SEMANTIC_PAGE_SIZE, rem)} MORE</button></div>`
+    : ""}`;
+}
+
+async function loadSemantic() {
+  if (DB.semanticState !== "idle") return;
+  DB.semanticState = "loading";
+  try {
+    const res = await fetch("data/semantic.bin.gz");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    DB.semantic = semanticFromBinary(await gunzipIfNeeded(await res.arrayBuffer()));
+    DB.semanticState = "ready";
+    setStatus("status-semantic", "built-in", "");
+  } catch (err) {
+    DB.semanticState = "error";
+    DB.semanticError = err.message;
+    setStatus("status-semantic", "not loaded", "err");
+    console.warn("Could not load semantic bonuses:", err);
+  }
+  hydrateSemanticSections();
 }
 
 // ---------------------------------------------------------------------------
 // Control syncing
 // ---------------------------------------------------------------------------
+function setToggle(btn, on) {
+  btn.classList.toggle("on", on);
+  btn.setAttribute("aria-pressed", on);
+}
+
 function syncControls() {
-  document.querySelectorAll("#kind-buttons .kind").forEach((b) => {
-    const on = state.kinds.has(b.dataset.kind);
-    b.classList.toggle("on", on);
-    b.setAttribute("aria-pressed", on);
-  });
+  document.querySelectorAll("#kind-buttons .kind").forEach((b) => setToggle(b, state.kinds.has(b.dataset.kind)));
   const sm = $("btn-sort-mode");
   sm.textContent = state.sortMode === "alphabetical" ? "ALPHABETICAL" : "VALUE";
   sm.classList.toggle("alpha", state.sortMode === "alphabetical");
@@ -1103,13 +1752,25 @@ function syncControls() {
   setToggle($("btn-favorites"), state.favoritesOnly);
   setToggle($("btn-in-order"), state.form.inOrder);
   setToggle($("btn-exact"), state.form.exact);
+  syncUsedControls();
+  syncUpgradesButton();
   $("chk-blacklist").checked = DB.useBlacklist;
   $("fav-total").textContent = `${fmtInt(state.favorites.size)} ${state.favorites.size === 1 ? "favorite" : "favorites"}`;
+  $("used-total").textContent = `${fmtInt(state.usedWords.size)} used ${state.usedWords.size === 1 ? "word" : "words"}`;
+  $("inp-dictionary").value = state.dictionaryUrl;
 }
 
-function setToggle(btn, on) {
-  btn.classList.toggle("on", on);
-  btn.setAttribute("aria-pressed", on);
+function syncUsedControls() {
+  const has = hasUsedWords();
+  if (!has) state.usedOnly = state.hideUsed = false;
+  $("btn-hide-used").hidden = $("btn-used-only").hidden = !has;
+  setToggle($("btn-hide-used"), state.hideUsed);
+  setToggle($("btn-used-only"), state.usedOnly);
+}
+
+function syncUpgradesButton() {
+  const n = Object.keys(DB.activeUpgrades).length;
+  $("btn-upgrades").textContent = n ? `UPGRADES (${n})` : "UPGRADES";
 }
 
 function updateLetterCount() {
@@ -1121,19 +1782,19 @@ function updatePending() {
   $("lbl-pending").hidden = sameQuery(formSnapshot(), state.applied) || !DB.units.length;
 }
 
-function fillDropdowns() {
-  const lenSel = $("sel-length");
-  const cur = lenSel.value || "ALL";
-  const maxL = Math.max(DB.maxLen, 15);
+function fillLengthOptions() {
+  const sel = $("sel-length");
+  const cur = sel.value || "ALL";
+  const minL = state.includeTwo ? 2 : 3;
   let opts = `<option value="ALL">All lengths</option>`;
-  for (let n = maxL; n >= 2; n--) opts += `<option value="${n}">${n} letters</option>`;
-  lenSel.innerHTML = opts;
-  lenSel.value = [...lenSel.options].some((o) => o.value === cur) ? cur : "ALL";
+  for (let n = Math.max(DB.maxLen, 15); n >= minL; n--) opts += `<option value="${n}">${n} letters</option>`;
+  sel.innerHTML = opts;
+  if ([...sel.options].some((o) => o.value === cur)) sel.value = cur;
+  else { sel.value = "ALL"; state.applied.length = null; }
+}
 
-  const effSel = $("sel-effect");
-  const curE = effSel.value || "";
-  effSel.innerHTML = DB.effectOptions().map(([v, l]) => `<option value="${escapeHtml(v)}">${escapeHtml(l)}</option>`).join("");
-  effSel.value = [...effSel.options].some((o) => o.value === curE) ? curE : "";
+function fillResourceOptions() {
+  $("sel-effect").innerHTML = RESOURCE_FILTER_OPTIONS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
 }
 
 function toast(msg, type = "") {
@@ -1141,7 +1802,7 @@ function toast(msg, type = "") {
   t.className = `toast ${type}`;
   t.textContent = msg;
   $("toasts").appendChild(t);
-  setTimeout(() => t.remove(), 2400);
+  setTimeout(() => t.remove(), 2600);
 }
 
 async function copyText(text) {
@@ -1162,6 +1823,14 @@ async function copyText(text) {
   }
 }
 
+/** Re-render while keeping the page from jumping. */
+function rerenderKeepScroll() {
+  const y = window.scrollY;
+  renderResults();
+  syncCollapseButton();
+  window.scrollTo(0, y);
+}
+
 // ---------------------------------------------------------------------------
 // Actions
 // ---------------------------------------------------------------------------
@@ -1171,15 +1840,21 @@ function applyForm() {
   runSearch(true);
 }
 
-function clearAll() {
+function resetAll() {
   for (const id of ["inp-letters", "inp-contains", "inp-starts", "inp-ends"]) $(id).value = "";
-  $("sel-length").value = "ALL";
   $("sel-effect").value = "";
   state.form.inOrder = state.form.exact = false;
-  state.favoritesOnly = false;
-  state.statFilters.clear();
+  state.kinds = new Set(["TOWER", "HARVESTER", "MOD"]);
   state.sortBy = "points";
+  state.sortMode = "value";
+  state.descending = true;
+  state.groupByLength = state.includeTwo = state.clever = false;
+  state.favoritesOnly = state.usedOnly = state.hideUsed = false;
+  state.statFilters.clear();
+  fillLengthOptions();
+  $("sel-length").value = "ALL";
   syncControls();
+  savePrefs();
   updateLetterCount();
   applyForm();
   $("inp-letters").focus();
@@ -1187,26 +1862,27 @@ function clearAll() {
 
 async function useWord(word) {
   const copied = await copyText(word);
-  const source = $("inp-letters").value || state.applied.letters;
-  const [remaining, removed] = consumeWordLetters(source, word);
+  state.usedWords.add(word);
+  saveUsed();
+  syncControls();
+  const [remaining, removed] = consumeWordLetters($("inp-letters").value || state.applied.letters, word);
   $("inp-letters").value = remaining;
   state.applied.letters = remaining;
   updateLetterCount();
   updatePending();
   if (removed > 0) toast(`Used ${word.toUpperCase()}${copied ? " — copied" : ""} & removed ${removed} letters (${remaining.length} left)`, "ok");
-  else toast(copied ? `Copied ${word.toUpperCase()} to clipboard` : `${word.toUpperCase()}`);
+  else toast(copied ? `Copied ${word.toUpperCase()} to clipboard` : word.toUpperCase());
   runSearch(true);
 }
 
-function toggleFavorite(word, btn) {
+function toggleFavorite(word) {
   const on = !state.favorites.has(word);
   if (on) state.favorites.add(word); else state.favorites.delete(word);
   saveFavorites();
   syncControls();
   renderBanner();
-  if (state.favoritesOnly) {
-    runSearch(false);
-  } else if (btn) {
+  if (state.favoritesOnly) { runSearch(false); return; }
+  for (const btn of document.querySelectorAll(`[data-word="${word}"] > .unit-top .heart`)) {
     btn.classList.toggle("on", on);
     btn.textContent = on ? "♥" : "♡";
     btn.title = `${on ? "Remove from" : "Add to"} favorites`;
@@ -1223,16 +1899,30 @@ function toggleStatFilter(key) {
   runSearch(true);
 }
 
+function replaceWithHtml(el, html) {
+  const tmp = document.createElement("div");
+  tmp.innerHTML = html;
+  const fresh = tmp.firstElementChild;
+  el.replaceWith(fresh);
+  hydrateSemanticSections(fresh);
+  fresh.focus({ preventScroll: true });
+}
+
 function toggleUnit(unitEl) {
   const word = unitEl.dataset.word;
-  if (state.open.has(word)) state.open.delete(word); else state.open.add(word);
-  const rec = state.matches.find((r) => r.word === word);
+  const rec = DB.byWord.get(word);
   if (!rec) return;
-  const tmp = document.createElement("div");
-  tmp.innerHTML = unitHtml(rec, activeStat());
-  const fresh = tmp.firstElementChild;
-  unitEl.replaceWith(fresh);
-  fresh.focus({ preventScroll: true });
+  if (state.open.has(word)) state.open.delete(word); else state.open.add(word);
+  replaceWithHtml(unitEl, unitHtml(rec, activeStat()));
+}
+
+function toggleCombo(comboEl) {
+  const key = comboEl.dataset.combo;
+  const [wc, i] = key.split(":").map(Number);
+  const combo = (comboGroups().get(wc) || [])[i];
+  if (!combo) return;
+  if (state.openCombos.has(key)) state.openCombos.delete(key); else state.openCombos.add(key);
+  replaceWithHtml(comboEl, comboHtml(combo, key));
 }
 
 function toggleGroup(key) {
@@ -1256,10 +1946,152 @@ function groupsMore(showAll) {
 }
 
 function groupMore(key) {
-  const t = groupTotals().get(key) || 0;
-  const gc = groupTotals().size;
-  state.groupLimits.set(key, Math.min(t, groupVisible(key, t, gc) + PAGE_SIZE));
+  const totals = groupTotals();
+  const t = totals.get(key) || 0;
+  state.groupLimits.set(key, Math.min(t, groupVisible(key, t, totals.size) + PAGE_SIZE));
   rerenderKeepScroll();
+}
+
+// ---------------------------------------------------------------------------
+// Letter upgrades dialog
+// ---------------------------------------------------------------------------
+function applyLetterUpgrades(refresh = true) {
+  const cat = DB.upgrades;
+  if (!cat) {
+    DB.applyLetterUpgrades({});
+  } else {
+    const valid = {};
+    for (const [ch, sel] of Object.entries(state.letterUpgrades)) {
+      if (!Array.isArray(sel) || !/^[A-Z]$/.test(ch)) continue;
+      const [bkey, tier] = sel;
+      const avail = cat.availableTiers(ch, bkey);
+      if (!avail.length) continue;
+      const use = avail.includes(tier) ? tier : avail[0];
+      if (cat.value(ch, bkey, use) !== null) valid[ch] = [bkey, use];
+    }
+    state.letterUpgrades = valid;
+    DB.applyLetterUpgrades(cat.resolve(valid));
+  }
+  saveUpgrades();
+  syncUpgradesButton();
+  if (refresh) runSearch(false);
+}
+
+function setLetterUpgrade(ch, bkey) {
+  const cat = DB.upgrades;
+  if (!cat) return;
+  const avail = cat.availableTiers(ch, bkey);
+  const prev = state.letterUpgrades[ch];
+  if (!avail.length || (prev && prev[0] === bkey && avail.includes(prev[1]))) return;
+  state.letterUpgrades[ch] = [bkey, avail[0]];
+  applyLetterUpgrades();
+  renderUpgradesDialog();
+}
+
+function stepLetterTier(ch, delta) {
+  const cat = DB.upgrades, cur = state.letterUpgrades[ch];
+  if (!cat || !cur) return;
+  const avail = cat.availableTiers(ch, cur[0]);
+  const idx = Math.max(0, avail.indexOf(cur[1]));
+  const next = idx + delta;
+  if (next < 0) delete state.letterUpgrades[ch];
+  else if (next < avail.length) state.letterUpgrades[ch] = [cur[0], avail[next]];
+  else return;
+  applyLetterUpgrades();
+  renderUpgradesDialog();
+}
+
+function removeLetterUpgrade(ch) {
+  if (!(ch in state.letterUpgrades)) return;
+  delete state.letterUpgrades[ch];
+  applyLetterUpgrades();
+  renderUpgradesDialog();
+}
+
+function clearLetterUpgrades() {
+  if (!Object.keys(state.letterUpgrades).length) return;
+  state.letterUpgrades = {};
+  applyLetterUpgrades();
+  renderUpgradesDialog();
+}
+
+function upgChip(t, text, attrs = "") {
+  return `<span class="upg-chip" style="background:${t.color};border-color:${t.border}"${attrs}>${escapeHtml(text)}</span>`;
+}
+
+function renderUpgradesDialog() {
+  const cat = DB.upgrades;
+  const grid = $("upg-grid"), picker = $("upg-picker"), summary = $("upg-summary");
+  if (!cat) {
+    grid.innerHTML = `<div class="small bold err-text">Upgrade data is not loaded. Load upgrades.json in Options.</div>`;
+    picker.innerHTML = summary.innerHTML = "";
+    return;
+  }
+  grid.innerHTML = `<div class="letter-grid">${[...ALPHABET].map((ch) => {
+    const cur = state.letterUpgrades[ch];
+    const pts = (cat.letters[ch] || {}).scrabble ?? SCRABBLE_POINTS[ch.toLowerCase()] ?? 1;
+    let plus = "", minus = "", style = "", tip = `Click to select an upgrade for ${ch}`;
+    if (cur) {
+      const [bkey, tier] = cur;
+      const avail = cat.availableTiers(ch, bkey);
+      const idx = Math.max(0, avail.indexOf(tier));
+      const canUp = idx + 1 < avail.length;
+      plus = `<button type="button" class="tier-btn" data-upg-step="${ch}:1" ${canUp ? `title="Upgrade ${ch} to ${cat.tierInfo(avail[idx + 1]).name}"` : `disabled title="Already at max tier for this upgrade"`}>+</button>`;
+      minus = `<button type="button" class="tier-btn" data-upg-step="${ch}:-1" title="${idx > 0 ? `Downgrade ${ch} to ${cat.tierInfo(avail[idx - 1]).name}` : `Remove upgrade from ${ch}`}">−</button>`;
+      const t = cat.tierInfo(tier);
+      style = ` style="background:${t.color};border-color:${t.border}"`;
+      tip = `${ch}: ${t.name} ${cat.buffLabel(bkey)} (${cat.formatValue(bkey, cat.value(ch, bkey, tier) || 0)}) — click to change`;
+    }
+    return `<div class="letter-slot"><div class="tier-slot">${plus}</div>
+      <button type="button" class="letter-tile${state.selectedUpgradeLetter === ch ? " selected" : ""}" data-upg-letter="${ch}"${style} title="${escapeHtml(tip)}"><span class="letter-char">${ch}</span><span class="letter-pts">${pts}</span></button>
+      <div class="tier-slot">${minus}</div></div>`;
+  }).join("")}</div>`;
+
+  const sel = state.selectedUpgradeLetter;
+  if (!sel) {
+    picker.innerHTML = `<div class="small muted">Click any letter tile above to select its upgrade type.</div>`;
+  } else {
+    const cur = state.letterUpgrades[sel];
+    let head = `<span class="field-lbl">Select upgrade for "${sel}"</span>`;
+    if (cur) {
+      const t = cat.tierInfo(cur[1]);
+      head += upgChip(t, `${t.name} ${cat.buffLabel(cur[0])} (${cat.formatValue(cur[0], cat.value(sel, cur[0], cur[1]) || 0)})`);
+    }
+    const choices = cat.buffTypes.map(({ key, label }) => {
+      const avail = cat.availableTiers(sel, key);
+      let vals = avail.map((t) => cat.value(sel, key, t)).filter((v) => v !== null).map((v) => cat.formatValue(key, v)).join(" / ");
+      if (avail.length === 1) vals += ` (${cat.tierInfo(avail[0]).name} only)`;
+      const active = cur && cur[0] === key;
+      return `<button type="button" class="upg-choice${active ? " active" : ""}" data-upg-set="${sel}:${key}"><span class="bold tiny">${escapeHtml(label)}</span><span class="upg-vals">${escapeHtml(vals)}</span></button>`;
+    }).join("");
+    picker.innerHTML = `<div class="row between wrap"><div class="row wrap">${head}</div>${cur ? `<button type="button" class="pill small-pill" data-upg-remove="${sel}">REMOVE UPGRADE</button>` : ""}</div>
+      <div class="upg-grid">${choices}</div>`;
+  }
+
+  const active = Object.keys(state.letterUpgrades).sort();
+  summary.innerHTML = active.length
+    ? active.map((ch) => {
+      const [bkey, tier] = state.letterUpgrades[ch];
+      return upgChip(cat.tierInfo(tier), `${ch}: ${cat.formatValue(bkey, cat.value(ch, bkey, tier) || 0)} ${cat.buffLabel(bkey)}`, ` data-upg-letter="${ch}" role="button" tabindex="0"`);
+    }).join("")
+    : `<span class="small muted">No letter upgrades active.</span>`;
+}
+
+function bindUpgradesDialog() {
+  $("upg-legend").innerHTML = [1, 2, 3].map((t) => upgChip(DEFAULT_TIERS[t], DEFAULT_TIERS[t].name)).join("");
+  $("btn-upgrades").addEventListener("click", () => { renderUpgradesDialog(); $("dlg-upgrades").showModal(); });
+  $("btn-upg-clear").addEventListener("click", clearLetterUpgrades);
+  $("dlg-upgrades").addEventListener("click", (e) => {
+    const t = e.target;
+    const step = t.closest("[data-upg-step]");
+    if (step) { const [ch, d] = step.dataset.upgStep.split(":"); return stepLetterTier(ch, Number(d)); }
+    const letter = t.closest("[data-upg-letter]");
+    if (letter) { state.selectedUpgradeLetter = letter.dataset.upgLetter; return renderUpgradesDialog(); }
+    const set = t.closest("[data-upg-set]");
+    if (set) { const [ch, key] = set.dataset.upgSet.split(":"); return setLetterUpgrade(ch, key); }
+    const rm = t.closest("[data-upg-remove]");
+    if (rm) return removeLetterUpgrade(rm.dataset.upgRemove);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1287,78 +2119,108 @@ function formatSize(bytes) {
 
 function setStatus(id, text, cls) {
   const el = $(id);
+  if (!el) return;
   el.textContent = text;
   el.className = `status ${cls || ""}`;
 }
 
 function afterDataChange() {
   DB.refresh();
-  fillDropdowns();
+  applyLetterUpgrades(false);
+  fillLengthOptions();
   state.applied = formSnapshot();
   updatePending();
   runSearch(true);
 }
 
+function onFile(id, handler) {
+  $(id).addEventListener("change", async (e) => {
+    try {
+      const { text, file } = await readFile(e.target);
+      await handler(text, file);
+    } catch (err) {
+      handler.onError && handler.onError(err);
+    }
+    e.target.value = "";
+  });
+}
+
+function fileLoader(statusId, label, load) {
+  const h = async (text, file) => {
+    const msg = await load(text, file);
+    setStatus(statusId, `${file.name} · ${formatSize(file.size)}`, "custom");
+    toast(msg, "ok");
+  };
+  h.onError = (err) => { setStatus(statusId, "failed to load", "err"); toast(`Could not load ${label}: ${err.message}`, "err"); };
+  return h;
+}
+
+function importUserData(text) {
+  let favorites = [], used = [], dictionary = null;
+  const trimmed = text.trim();
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    const data = JSON.parse(text);
+    if (Array.isArray(data)) favorites = data;
+    else if (data && typeof data === "object") {
+      if (!Array.isArray(data.favorites)) throw new Error("User data must include a 'favorites' list.");
+      favorites = data.favorites;
+      used = data.used_words ?? [];
+      if (!Array.isArray(used)) throw new Error("'used_words' must be a list of words.");
+      if (typeof data.dictionary_url === "string") dictionary = data.dictionary_url;
+    } else throw new Error("User data must be a JSON object.");
+    if ([...favorites, ...used].some((w) => typeof w !== "string")) throw new Error("Lists must only contain words.");
+  } else {
+    favorites = [...parseWordList(text)]; // legacy favorites.txt
+  }
+  const add = (set, list) => { let n = 0; for (const w of list) { const c = w.trim().toLowerCase(); if (c && !set.has(c)) { set.add(c); n++; } } return n; };
+  const nf2 = add(state.favorites, favorites), nu = add(state.usedWords, used);
+  saveFavorites();
+  saveUsed();
+  if (dictionary !== null) {
+    state.dictionaryUrl = normalizeDictionaryUrl(dictionary);
+    saveJson(STORE.dictionary, state.dictionaryUrl);
+  }
+  syncControls();
+  runSearch(false);
+  return `Imported ${fmtInt(nf2)} new favorites and ${fmtInt(nu)} new used words`;
+}
+
 function bindFileInputs() {
-  $("file-units").addEventListener("change", async (e) => {
-    try {
-      const { text, file } = await readFile(e.target);
-      DB.base = recordsFromRaw(JSON.parse(text));
-      setStatus("status-units", `${file.name} · ${formatSize(file.size)}`, "custom");
-      afterDataChange();
-      toast(`Loaded ${fmtInt(DB.base.length)} units`, "ok");
-    } catch (err) { setStatus("status-units", "failed to load", "err"); toast(`Could not load units: ${err.message}`, "err"); }
-    e.target.value = "";
-  });
-  $("file-cursed").addEventListener("change", async (e) => {
-    try {
-      const { text, file } = await readFile(e.target);
-      const recs = recordsFromRaw(JSON.parse(text));
-      if (!recs.some((r) => r.isCursed)) throw new Error("No cursed towers were found.");
-      DB.extra = recs;
-      setStatus("status-cursed", `${file.name} · ${formatSize(file.size)}`, "custom");
-      afterDataChange();
-      toast(`Loaded ${fmtInt(recs.length)} cursed words`, "ok");
-    } catch (err) { setStatus("status-cursed", "failed to load", "err"); toast(`Could not load cursed words: ${err.message}`, "err"); }
-    e.target.value = "";
-  });
-  $("file-blacklist").addEventListener("change", async (e) => {
-    try {
-      const { text, file } = await readFile(e.target);
-      DB.blacklist = parseWordList(text);
-      setStatus("status-blacklist", `${file.name} · ${formatSize(file.size)}`, "custom");
-      afterDataChange();
-      toast(`Blacklist has ${fmtInt(DB.blacklist.size)} words`, "ok");
-    } catch (err) { toast(`Could not load blacklist: ${err.message}`, "err"); }
-    e.target.value = "";
-  });
-  $("file-user-data").addEventListener("change", async (e) => {
-    try {
-      const { text } = await readFile(e.target);
-      let words;
-      try {
-        const data = JSON.parse(text);
-        const list = Array.isArray(data) ? data : data && data.favorites;
-        if (!Array.isArray(list) || list.some((w) => typeof w !== "string")) throw new Error("'favorites' must be a list of words.");
-        words = list;
-      } catch (jsonErr) {
-        if (text.trim().startsWith("{") || text.trim().startsWith("[")) throw jsonErr;
-        words = [...parseWordList(text)]; // legacy favorites.txt
-      }
-      let added = 0;
-      for (const w of words) {
-        const clean = w.trim().toLowerCase();
-        if (clean && !state.favorites.has(clean)) { state.favorites.add(clean); added++; }
-      }
-      saveFavorites();
-      syncControls();
-      runSearch(false);
-      toast(`Imported ${fmtInt(added)} new favorites`, "ok");
-    } catch (err) { toast(`Could not import favorites: ${err.message}`, "err"); }
-    e.target.value = "";
-  });
+  onFile("file-units", fileLoader("status-units", "units", (text) => {
+    DB.base = validateUnits(JSON.parse(text));
+    afterDataChange();
+    return `Loaded ${fmtInt(DB.base.length)} units`;
+  }));
+  onFile("file-cursed", fileLoader("status-cursed", "cursed words", (text, file) => {
+    const data = file.name.toLowerCase().endsWith(".txt") ? cursedUnitsFromText(text) : JSON.parse(text);
+    DB.extra = validateUnits(data, true);
+    afterDataChange();
+    return `Loaded ${fmtInt(DB.extra.length)} cursed words`;
+  }));
+  onFile("file-blacklist", fileLoader("status-blacklist", "blacklist", (text) => {
+    DB.blacklist = parseWordList(text);
+    afterDataChange();
+    return `Blacklist has ${fmtInt(DB.blacklist.size)} words; ${fmtInt(DB.units.length)} units remain`;
+  }));
+  onFile("file-semantic", fileLoader("status-semantic", "semantic JSON", async (text) => {
+    const idx = await semanticFromJson(JSON.parse(text));
+    DB.semantic = idx;
+    DB.semanticState = "ready";
+    rerenderKeepScroll();
+    return `Loaded semantic data (${fmtInt(idx.hostWords.length)} hosts, ${fmtInt(idx.pairsByHost.size)} curated entries)${idx.thresholds ? "" : " — no thresholds, so mods only show curated pairs"}`;
+  }));
+  onFile("file-upgrades", fileLoader("status-upgrades", "upgrades JSON", (text) => {
+    const cat = new UpgradeCatalog(JSON.parse(text));
+    DB.upgrades = cat;
+    applyLetterUpgrades(true);
+    return `Loaded letter upgrades (${Object.keys(cat.letters).length} letters, ${cat.buffTypes.length} upgrade types)`;
+  }));
+  const ud = async (text) => toast(importUserData(text), "ok");
+  ud.onError = (err) => toast(`Could not import user data: ${err.message}`, "err");
+  onFile("file-user-data", ud);
+
   $("btn-export").addEventListener("click", () => {
-    const data = { version: 1, favorites: [...state.favorites].sort() };
+    const data = { version: 1, favorites: [...state.favorites].sort(), used_words: [...state.usedWords].sort(), dictionary_url: state.dictionaryUrl };
     const blob = new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -1373,11 +2235,28 @@ function bindFileInputs() {
     syncControls();
     runSearch(false);
   });
+  $("btn-clear-used").addEventListener("click", () => {
+    if (!state.usedWords.size || !confirm(`Forget all ${state.usedWords.size} used words?`)) return;
+    state.usedWords.clear();
+    saveUsed();
+    syncControls();
+    runSearch(false);
+  });
   $("chk-blacklist").addEventListener("change", (e) => {
     DB.useBlacklist = e.target.checked;
     savePrefs();
     afterDataChange();
   });
+  const saveDict = (raw) => {
+    state.dictionaryUrl = normalizeDictionaryUrl(raw);
+    saveJson(STORE.dictionary, state.dictionaryUrl);
+    $("inp-dictionary").value = state.dictionaryUrl;
+    rerenderKeepScroll();
+    toast(raw === DEFAULT_DICTIONARY_URL ? `Dictionary link reset to default (${DEFAULT_DICTIONARY_URL})` : `Dictionary link saved: ${state.dictionaryUrl}`, "ok");
+  };
+  $("btn-dict-save").addEventListener("click", () => saveDict($("inp-dictionary").value));
+  $("btn-dict-default").addEventListener("click", () => saveDict(DEFAULT_DICTIONARY_URL));
+  $("inp-dictionary").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveDict(e.target.value); } });
 }
 
 // ---------------------------------------------------------------------------
@@ -1385,16 +2264,18 @@ function bindFileInputs() {
 // ---------------------------------------------------------------------------
 function bindEvents() {
   $("search-form").addEventListener("submit", (e) => { e.preventDefault(); applyForm(); });
-  $("btn-clear").addEventListener("click", clearAll);
+  $("btn-reset").addEventListener("click", resetAll);
 
   $("inp-letters").addEventListener("input", () => { updateLetterCount(); updatePending(); });
-  for (const id of ["inp-contains", "inp-starts", "inp-ends", "sel-effect"]) {
-    $(id).addEventListener("input", updatePending);
-    $(id).addEventListener("change", updatePending);
-  }
+  for (const id of ["inp-contains", "inp-starts", "inp-ends"]) $(id).addEventListener("input", updatePending);
   $("sel-length").addEventListener("change", () => {
     const v = $("sel-length").value;
     state.applied.length = v === "ALL" ? null : parseInt(v, 10);
+    updatePending();
+    runSearch(true);
+  });
+  $("sel-effect").addEventListener("change", () => {
+    state.applied.effect = $("sel-effect").value;
     updatePending();
     runSearch(true);
   });
@@ -1415,15 +2296,22 @@ function bindEvents() {
   $("sel-order").addEventListener("change", (e) => { state.descending = e.target.value === "desc"; savePrefs(); runSearch(true); });
   $("btn-group").addEventListener("click", () => { state.groupByLength = !state.groupByLength; syncControls(); savePrefs(); runSearch(true); });
   $("btn-collapse").addEventListener("click", toggleAllGroups);
-  $("btn-two").addEventListener("click", () => { state.includeTwo = !state.includeTwo; syncControls(); savePrefs(); runSearch(true); });
-  $("btn-clever").addEventListener("click", () => {
-    state.clever = !state.clever;
-    syncControls();
-    // Clever mode can take a moment on big racks; let the button repaint first.
-    $("lbl-result-count").textContent = state.clever ? "Searching combinations…" : $("lbl-result-count").textContent;
-    setTimeout(() => runSearch(true), 10);
+  $("btn-two").addEventListener("click", () => {
+    state.includeTwo = !state.includeTwo;
+    syncControls(); savePrefs(); fillLengthOptions(); updatePending(); runSearch(true);
   });
+  $("btn-clever").addEventListener("click", () => { state.clever = !state.clever; syncControls(); runSearch(true); });
   $("btn-favorites").addEventListener("click", () => { state.favoritesOnly = !state.favoritesOnly; syncControls(); runSearch(true); });
+  $("btn-hide-used").addEventListener("click", () => {
+    state.hideUsed = !state.hideUsed;
+    if (state.hideUsed) state.usedOnly = false;
+    syncControls(); runSearch(true);
+  });
+  $("btn-used-only").addEventListener("click", () => {
+    state.usedOnly = !state.usedOnly;
+    if (state.usedOnly) state.hideUsed = false;
+    syncControls(); runSearch(true);
+  });
 
   $("stat-filters").addEventListener("click", (e) => {
     const b = e.target.closest("[data-stat]");
@@ -1435,11 +2323,17 @@ function bindEvents() {
     const action = e.target.closest("[data-action]");
     if (action) {
       const a = action.dataset.action;
-      const unit = action.closest(".unit");
+      const owner = action.closest("[data-word]");
       if (a === "def") return; // plain link
       e.preventDefault();
-      if (a === "fav" && unit) return toggleFavorite(unit.dataset.word, action);
-      if (a === "use" && unit) return useWord(unit.dataset.word);
+      e.stopPropagation();
+      if (a === "fav" && owner) return toggleFavorite(owner.dataset.word);
+      if (a === "use" && owner) return useWord(owner.dataset.word);
+      if (a === "sem-more") {
+        const sem = action.closest(".sem");
+        semUi(sem.dataset.sem).limit += SEMANTIC_PAGE_SIZE;
+        return fillSemanticSection(sem);
+      }
       if (a === "more") { state.visibleLimit += PAGE_SIZE; return rerenderKeepScroll(); }
       if (a === "all") { state.visibleLimit = state.matches.length + 1; return rerenderKeepScroll(); }
       if (a === "groups-more") return groupsMore(false);
@@ -1449,15 +2343,25 @@ function bindEvents() {
     }
     const gt = e.target.closest("[data-group-toggle]");
     if (gt) return toggleGroup(gt.dataset.groupToggle);
-    if (e.target.closest(".details")) return; // allow selecting text in details
+    if (e.target.closest(".details, .combo-details")) return; // allow selecting text in details
     const unit = e.target.closest(".unit");
-    if (unit) toggleUnit(unit);
+    if (unit) return toggleUnit(unit);
+    const combo = e.target.closest(".combo");
+    if (combo) toggleCombo(combo);
   });
   results.addEventListener("keydown", (e) => {
-    if ((e.key === "Enter" || e.key === " ") && e.target.classList.contains("unit")) {
+    if ((e.key === "Enter" || e.key === " ") && (e.target.classList.contains("unit") || e.target.classList.contains("combo"))) {
       e.preventDefault();
-      toggleUnit(e.target);
+      if (e.target.classList.contains("unit")) toggleUnit(e.target); else toggleCombo(e.target);
     }
+  });
+  results.addEventListener("input", (e) => {
+    if (!e.target.classList.contains("sem-filter")) return;
+    const sem = e.target.closest(".sem");
+    const ui = semUi(sem.dataset.sem);
+    ui.filter = e.target.value;
+    ui.limit = SEMANTIC_PAGE_SIZE;
+    fillSemanticSection(sem);
   });
 
   $("btn-settings").addEventListener("click", () => { syncControls(); $("dlg-settings").showModal(); });
@@ -1465,6 +2369,7 @@ function bindEvents() {
   for (const d of document.querySelectorAll("dialog")) {
     d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
   }
+  bindUpgradesDialog();
   bindFileInputs();
 }
 
@@ -1472,25 +2377,38 @@ function bindEvents() {
 // Boot
 // ---------------------------------------------------------------------------
 async function boot() {
+  fillResourceOptions();
+  fillLengthOptions();
   bindEvents();
   syncControls();
   try {
-    const [wordsRes, blRes] = await Promise.all([fetch("data/words.json"), fetch("data/blacklist.txt")]);
+    const [wordsRes, blRes, upgRes] = await Promise.all([
+      fetch("data/words.json"), fetch("data/blacklist.txt"), fetch("data/upgrades.json"),
+    ]);
     if (!wordsRes.ok) throw new Error(`HTTP ${wordsRes.status} while loading data/words.json`);
     $("loading-detail").textContent = "Preparing words…";
     const data = await wordsRes.json();
     if (blRes.ok) DB.blacklist = parseWordList(await blRes.text());
+    else setStatus("status-blacklist", "not loaded", "err");
+    try {
+      if (!upgRes.ok) throw new Error(`HTTP ${upgRes.status}`);
+      DB.upgrades = new UpgradeCatalog(await upgRes.json());
+    } catch (err) {
+      setStatus("status-upgrades", "not loaded", "err");
+      console.warn("Could not load letter upgrades:", err);
+    }
     await new Promise((r) => setTimeout(r, 0));
     DB.base = data.units.map((row) => new UnitRecord(unpackRow(row, data.names)));
     DB.extra = data.cursed.map((row) => new UnitRecord(unpackRow(row, data.names)));
     DB.refresh();
+    applyLetterUpgrades(false);
   } catch (err) {
     const box = $("loading");
     box.classList.add("error");
     box.innerHTML = `<div><div class="bold">Could not load the word list.</div><div class="small">${escapeHtml(err.message)}. If you opened index.html directly from disk, serve the folder with a local web server instead (see README).</div></div>`;
     return;
   }
-  fillDropdowns();
+  fillLengthOptions();
   $("loading").hidden = true;
   $("controls").hidden = false;
   $("results-panel").hidden = false;

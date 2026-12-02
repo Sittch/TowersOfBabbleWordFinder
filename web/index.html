@@ -16,7 +16,7 @@
     <header class="header">
       <div>
         <h1><span class="brand">TOWERS OF BABBLE</span> <span class="brand-sub">WORD FINDER</span></h1>
-        <p class="muted small">Enter your available letters, then press <b>Find words</b>. Original tool by Levi.</p>
+        <p class="muted small">Enter your available letters, then press <b>Find words</b>. Web version of Levi's Word Finder (version 4).</p>
       </div>
       <div class="header-right">
         <button id="btn-help" class="icon-btn" title="How to use" aria-label="How to use">?</button>
@@ -45,10 +45,11 @@
         <div class="row nowrap">
           <input id="inp-letters" class="text-input upper grow" placeholder="e.g. AEINRST   (? = wildcard)" spellcheck="false" autocapitalize="characters" inputmode="text">
           <button type="submit" class="pill pill-blue big">FIND WORDS</button>
-          <button type="button" id="btn-clear" class="pill pill-outline big">CLEAR</button>
+          <button type="button" id="btn-reset" class="pill pill-outline big" title="Reset every search option">RESET</button>
         </div>
 
-        <div class="row wrap gap-lg">
+        <div class="row wrap between gap-lg">
+          <div class="row wrap gap-lg">
           <div class="col">
             <span class="field-lbl">Show</span>
             <div class="row gap-sm" id="kind-buttons">
@@ -68,6 +69,8 @@
               <option value="asc">Ascending</option>
             </select>
           </div>
+          </div>
+          <button type="button" id="btn-upgrades" class="pill pill-blue-dark big" title="Configure upgraded letters and tiers">UPGRADES</button>
         </div>
 
         <div class="row wrap between">
@@ -77,7 +80,11 @@
             <button type="button" id="btn-two" class="pill toggle" title="Include 2-letter words in results">2-LETTER WORDS</button>
             <button type="button" id="btn-clever" class="pill toggle clever" title="Show sets of words that use every available letter exactly">CLEVER MODE</button>
           </div>
-          <button type="button" id="btn-favorites" class="pill toggle fav">♥ FAVORITES</button>
+          <div class="row wrap gap-sm">
+            <button type="button" id="btn-hide-used" class="pill toggle" title="Filter out words you have used before" hidden>HIDE USED</button>
+            <button type="button" id="btn-used-only" class="pill toggle used" title="Show only words you have used before" hidden>✓ USED</button>
+            <button type="button" id="btn-favorites" class="pill toggle fav">♥ FAVORITES</button>
+          </div>
         </div>
 
         <hr>
@@ -107,7 +114,7 @@
             <select id="sel-length" class="text-input select"></select>
           </div>
           <div class="col">
-            <label for="sel-effect" class="field-lbl">Effect / resource</label>
+            <label for="sel-effect" class="field-lbl">Resource</label>
             <select id="sel-effect" class="text-input select"></select>
           </div>
         </div>
@@ -127,7 +134,7 @@
 
     <footer class="footer muted small">
       Word data extracted from the game files of Towers of Babble by Everybody House Games. Fan-made tool, not affiliated with the developers.
-      Favorites are saved in this browser.
+      Favorites, used words and letter upgrades are saved in this browser.
     </footer>
   </div>
 
@@ -138,20 +145,32 @@
         <button class="icon-btn" value="close" aria-label="Close">✕</button>
       </div>
 
-      <h3>Favorites</h3>
-      <p class="small muted">Favorites are stored in this browser. Export them to back them up or move them to another device. The import also accepts the <code>user_data.json</code> file from the desktop app.</p>
+      <h3>Your data</h3>
+      <p class="small muted">Favorites and used words (marked when you press USE) are stored in this browser. Export them to back them up or move them to another device. The import also accepts the <code>user_data.json</code> file from the desktop app.</p>
       <div class="row wrap gap-sm">
         <span class="badge" id="fav-total">0 favorites</span>
+        <span class="badge" id="used-total">0 used words</span>
+      </div>
+      <div class="row wrap gap-sm" style="margin-top:8px">
         <button type="button" class="pill" id="btn-export">EXPORT</button>
         <label class="pill file-pill">IMPORT<input type="file" id="file-user-data" accept=".json,.txt,application/json,text/plain" hidden></label>
-        <button type="button" class="pill danger" id="btn-clear-favs">CLEAR ALL</button>
+        <button type="button" class="pill danger" id="btn-clear-favs">CLEAR FAVORITES</button>
+        <button type="button" class="pill danger" id="btn-clear-used">CLEAR USED WORDS</button>
+      </div>
+
+      <h3>Dictionary link</h3>
+      <p class="small muted">The query link the DEFINITION button opens. The word is added to the end of the link (or replaces <code>{word}</code> if included). Examples: <code>https://www.merriam-webster.com/dictionary/</code> or <code>https://en.wiktionary.org/wiki/</code>.</p>
+      <div class="row nowrap gap-sm">
+        <input id="inp-dictionary" class="text-input grow" placeholder="https://onelook.com/?w=" spellcheck="false" autocomplete="off">
+        <button type="button" class="pill pill-blue" id="btn-dict-save">SAVE</button>
+        <button type="button" class="pill" id="btn-dict-default">DEFAULT</button>
       </div>
 
       <h3>Word filter</h3>
-      <label class="check"><input type="checkbox" id="chk-blacklist" checked> Hide slurs and offensive words (uses <code>blacklist.txt</code>)</label>
+      <label class="check"><input type="checkbox" id="chk-blacklist" checked> Hide words the game has blacklisted (uses <code>blacklist.txt</code>)</label>
 
       <h3>Custom data files</h3>
-      <p class="small muted">The built-in word list is loaded automatically. If the game updates, you can load newer files here (they stay on your device and are only used until you reload the page).</p>
+      <p class="small muted">The built-in game data is loaded automatically. If the game updates, you can load newer files here (they stay on your device and are only used until you reload the page).</p>
       <div class="file-rows">
         <div class="file-row">
           <div><div class="bold small">units.json</div><div class="tiny muted">From TowersOfBabble_Data/StreamingAssets</div></div>
@@ -159,14 +178,24 @@
           <label class="pill file-pill">LOAD<input type="file" id="file-units" accept=".json,application/json" hidden></label>
         </div>
         <div class="file-row">
-          <div><div class="bold small">cursed_words.json</div><div class="tiny muted">Cursed tower list</div></div>
+          <div><div class="bold small">cursed words (.json / .txt)</div><div class="tiny muted">cursed_words.txt from StreamingAssets, or a cursed_words.json</div></div>
           <span class="status" id="status-cursed">built-in</span>
-          <label class="pill file-pill">LOAD<input type="file" id="file-cursed" accept=".json,application/json" hidden></label>
+          <label class="pill file-pill">LOAD<input type="file" id="file-cursed" accept=".json,.txt,application/json,text/plain" hidden></label>
         </div>
         <div class="file-row">
-          <div><div class="bold small">blacklist.txt</div><div class="tiny muted">One hidden word per line</div></div>
+          <div><div class="bold small">blacklist.txt</div><div class="tiny muted">Words the game does not accept, one per line</div></div>
           <span class="status" id="status-blacklist">built-in</span>
           <label class="pill file-pill">LOAD<input type="file" id="file-blacklist" accept=".txt,text/plain" hidden></label>
+        </div>
+        <div class="file-row">
+          <div><div class="bold small">semantic.json</div><div class="tiny muted">Semantic bonus pairings, as saved by the desktop app</div></div>
+          <span class="status" id="status-semantic">built-in</span>
+          <label class="pill file-pill">LOAD<input type="file" id="file-semantic" accept=".json,application/json" hidden></label>
+        </div>
+        <div class="file-row">
+          <div><div class="bold small">upgrades.json</div><div class="tiny muted">Letter upgrade types, tiers and values</div></div>
+          <span class="status" id="status-upgrades">built-in</span>
+          <label class="pill file-pill">LOAD<input type="file" id="file-upgrades" accept=".json,application/json" hidden></label>
         </div>
       </div>
       <div class="row end"><button class="pill pill-blue" value="close">CLOSE</button></div>
@@ -182,17 +211,42 @@
       <ul class="help">
         <li><b>Available letters</b>: type the letters you have and press Enter. Use <code>?</code> or <code>*</code> for a blank/wildcard. Leave empty to browse every word.</li>
         <li><b>Show</b>: pick which unit types to list: towers, harvesters and mods.</li>
-        <li><b>Sort by</b>: switch between value (points or the chosen stat) and alphabetical.</li>
-        <li><b>Stat chips</b> above the results filter to words that boost that stat, and sort by it. Pick several to rank by a combined score.</li>
-        <li><b>Contains / Starts / Ends / Length / Effect</b> narrow the list further. <i>In order</i> means the letters must appear together in that order; <i>Exact amount</i> means exactly that many of each letter.</li>
-        <li><b>Clever mode</b> lists combinations of words that use <i>every</i> available letter.</li>
-        <li>Click a word to see all its stats. <b>USE</b> copies the word and removes its letters from your available letters. <b>DEF</b> looks up the definition. ♡ saves it as a favorite.</li>
+        <li><b>Sort by</b>: switch between value and alphabetical. Value is the in-game word value (Scrabble points + 1.5 × length), or the chosen stat.</li>
+        <li><b>Stat chips</b> above the results filter to words that boost that stat, and sort by it. Pick several to rank by a combined score. DPS is an estimate, not an in-game stat.</li>
+        <li><b>Upgrades</b>: set the letter upgrades you have unlocked (Silver, Gold, Diamond). Every word's stats then include them, and upgraded letters are highlighted.</li>
+        <li><b>Contains / Starts / Ends / Length / Resource</b> narrow the list further. <i>In order</i> means the letters must appear together in that order; <i>Exact amount</i> means exactly that many of each letter. Resource shows harvesters for that resource.</li>
+        <li><b>Clever mode</b> lists combinations of words that use <i>every</i> available letter. Click a combination to see each word.</li>
+        <li>Click a word to see all its stats, its difficulty and its <b>semantic bonuses</b> (the mods or towers it pairs with for a bonus). <b>USE</b> copies the word, removes its letters from your available letters and marks it as used; <b>HIDE USED</b> and <b>✓ USED</b> then filter by that. <b>DEFINITION</b> looks the word up. ♡ saves it as a favorite.</li>
       </ul>
       <div class="row end"><button class="pill pill-blue" value="close">GOT IT</button></div>
     </form>
   </dialog>
 
+  <dialog id="dlg-upgrades" class="dialog dialog-wide">
+    <form method="dialog" class="dialog-inner">
+      <div class="row between wrap">
+        <div>
+          <h2>Letter upgrades</h2>
+          <p class="small muted">Click a letter tile to choose its upgrade. Use + and − to switch between the available tiers.</p>
+        </div>
+        <div class="row gap-sm" id="upg-legend"></div>
+      </div>
+      <div id="upg-grid" class="upg-section"></div>
+      <hr>
+      <div id="upg-picker" class="upg-section"></div>
+      <hr>
+      <div class="row between wrap upg-section">
+        <div id="upg-summary" class="row wrap gap-sm grow"></div>
+        <div class="row gap-sm">
+          <button type="button" class="pill" id="btn-upg-clear">CLEAR ALL</button>
+          <button class="pill pill-blue" value="close">CLOSE</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
   <div id="toasts" class="toasts" aria-live="polite"></div>
+  <script src="solver.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

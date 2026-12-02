@@ -3,7 +3,7 @@ name: Deploy web version to GitHub Pages
 on:
   push:
     branches: [main]
-    paths: ["web/**", "units.json", "cursed_words.json", "blacklist.txt", ".github/workflows/pages.yml"]
+    paths: ["web/**", "game_data/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -26,10 +26,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Rebuild word data from units.json / cursed_words.json
-        run: |
-          python web/tools/build_data.py
-          cp blacklist.txt web/data/blacklist.txt
+      - name: Rebuild web data from game_data/
+        run: python web/tools/build_data.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

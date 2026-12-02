@@ -1,18 +1,30 @@
-"""Build the compact word database used by the web interface.
+"""Build the data files used by the web interface.
 
-Run from the repository root whenever units.json or cursed_words.json change:
+Run from the repository root whenever anything in game_data/ changes:
 
     python web/tools/build_data.py
 
-It writes web/data/words.json: the same information the desktop app reads,
-packed into short arrays so the browser downloads ~5x less data.
+It writes, into web/data/:
+  - words.json       the units from units.json + cursed_words.json, packed into
+                     short arrays so the browser downloads ~5x less data
+  - blacklist.txt    copied as-is
+  - upgrades.json    the letter-upgrade table, minified
+  - semantic.bin.gz  the semantic-bonus index (curated pairs, word vectors and
+                     precomputed top-N thresholds) as one gzip'd binary file.
+                     The browser only downloads it when semantic bonuses are
+                     first shown.
 """
 
+import base64
+import gzip
 import json
+import struct
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "web" / "data" / "words.json"
+SRC = ROOT / "game_data"
+OUT_DIR = ROOT / "web" / "data"
 
 KINDS = {"TOWER": 0, "HARVESTER": 1, "MODIFIER_ACTION": 2, "MODIFIER_QUALITY": 2}
 
@@ -59,14 +71,78 @@ def load_units(path):
     return [u for u in units if isinstance(u, dict) and str(u.get("word", "")).strip()]
 
 
-def main():
+def build_words():
     names, index = [], {}
-    base = [pack(u, names, index) for u in load_units(ROOT / "units.json")]
-    cursed = [pack(u, names, index) for u in load_units(ROOT / "cursed_words.json")]
-    out = {"version": 1, "names": names, "units": base, "cursed": cursed}
-    OUT.write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
-    print(f"Wrote {OUT.relative_to(ROOT)}: {len(base):,} units + {len(cursed)} cursed, "
-          f"{OUT.stat().st_size / 1e6:.1f} MB")
+    base = [pack(u, names, index) for u in load_units(SRC / "units.json")]
+    cursed = [pack(u, names, index) for u in load_units(SRC / "cursed_words.json")]
+    out = OUT_DIR / "words.json"
+    out.write_text(json.dumps({"version": 1, "names": names, "units": base, "cursed": cursed},
+                              separators=(",", ":")), encoding="utf-8")
+    return f"{out.name}: {len(base):,} units + {len(cursed)} cursed, {out.stat().st_size / 1e6:.1f} MB"
+
+
+def build_upgrades():
+    data = json.loads((SRC / "upgrades.json").read_text(encoding="utf-8"))
+    out = OUT_DIR / "upgrades.json"
+    out.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+    return f"{out.name}: {len(data.get('letters', {}))} letters, {out.stat().st_size / 1e3:.0f} KB"
+
+
+def _unz(section, key):
+    return zlib.decompress(base64.b64decode(section[key]))
+
+
+def build_semantic():
+    """Pack semantic.json as: 'TOBS' u32(json_len) json [pad to 4] host_vecs q_vecs a_vecs [pad] thresholds."""
+    data = json.loads((SRC / "semantic.json").read_text(encoding="utf-8"))
+    hosts, mq, ma = data["hosts"], data["mods_q"], data["mods_a"]
+    dims = int(data.get("dims", 64))
+
+    host_words = _unz(hosts, "words_b64").decode("utf-8").splitlines()
+    q_words = _unz(mq, "words_b64").decode("utf-8").splitlines()
+    a_words = _unz(ma, "words_b64").decode("utf-8").splitlines()
+    host_vecs, q_vecs, a_vecs = _unz(hosts, "vecs_b64"), _unz(mq, "vecs_b64"), _unz(ma, "vecs_b64")
+    assert len(host_vecs) == len(host_words) * dims
+    assert len(q_vecs) == len(q_words) * dims and len(a_vecs) == len(a_words) * dims
+    thresholds = [_unz(hosts, k) for k in ("t50_q_b64", "t150_q_b64", "t50_a_b64", "t150_a_b64")]
+    assert all(len(t) == len(host_words) * 2 for t in thresholds)
+
+    meta = {
+        "version": 1,
+        "dims": dims,
+        "top_n": int(data.get("top_n", 150)),
+        "full_n": int(data.get("full_n", 50)),
+        "per_mod_max": float(data.get("per_mod_max", 0.5)),
+        "min_fraction": float(data.get("min_fraction", 0.6)),
+        "host_words": host_words,
+        "q_words": q_words,
+        "a_words": a_words,
+        "pairs": data.get("pairs", {}),
+    }
+    meta_bytes = json.dumps(meta, separators=(",", ":")).encode("utf-8")
+
+    buf = bytearray(b"TOBS")
+    buf += struct.pack("<I", len(meta_bytes))
+    buf += meta_bytes
+    buf += b"\0" * (-len(buf) % 4)
+    buf += host_vecs + q_vecs + a_vecs
+    buf += b"\0" * (-len(buf) % 4)
+    for t in thresholds:
+        buf += t
+
+    out = OUT_DIR / "semantic.bin.gz"
+    out.write_bytes(gzip.compress(bytes(buf), compresslevel=9, mtime=0))
+    return (f"{out.name}: {len(host_words):,} hosts, {len(q_words) + len(a_words):,} mods, "
+            f"{len(meta['pairs']):,} curated pairs, {out.stat().st_size / 1e6:.1f} MB")
+
+
+def main():
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    print("Wrote", build_words())
+    (OUT_DIR / "blacklist.txt").write_bytes((SRC / "blacklist.txt").read_bytes())
+    print("Wrote blacklist.txt")
+    print("Wrote", build_upgrades())
+    print("Wrote", build_semantic())
 
 
 if __name__ == "__main__":

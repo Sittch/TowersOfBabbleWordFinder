@@ -10,18 +10,18 @@ This is a word finder inspired by similar programs for Scrabble, but specificall
 - Save favorite words and find them easily
 
 ## Web version
-The `web/` folder holds a browser version of the word finder with the same search, sorting, stat filters, clever mode and favorites. Nothing needs to be installed: everything runs in the browser, and favorites are saved in the browser (they can be exported and imported as `user_data.json` from the ⚙ menu).
+The `web/` folder holds a browser version of the word finder with the same features as the desktop app: search, sorting, stat filters, clever mode, letter upgrades, semantic bonuses, favorites and used words. Nothing needs to be installed: everything runs in the browser, and favorites, used words and letter upgrades are saved in the browser (favorites and used words can be exported and imported as `user_data.json` from the ⚙ menu, which also accepts the desktop app's file). Linking the game folder is desktop-only; in the browser you can load newer data files from the ⚙ menu instead.
 
 **Hosting it on GitHub Pages:** in the repository settings go to *Pages* → *Build and deployment* → *Source* and choose **GitHub Actions**. The workflow in `.github/workflows/pages.yml` then publishes the site on every push to `main`, at `https://<user>.github.io/TowersOfBabbleWordFinder/`.
 
-**Running it locally:** browsers block loading the data file from `file://`, so serve the folder:
+**Running it locally:** browsers block loading the data files from `file://`, so serve the folder:
 ```
 cd web
 py -m http.server 8000
 ```
 then open http://localhost:8000.
 
-**Updating the word data:** after replacing `units.json` or `cursed_words.json`, run `py web/tools/build_data.py` to regenerate `web/data/words.json` (the Pages workflow also does this automatically). It's the same data, packed so the browser only downloads about 2 MB.
+**Updating the data:** after changing anything in `game_data/`, run `py web/tools/build_data.py` to regenerate `web/data/` (the Pages workflow also does this automatically). The word list is packed so the browser downloads about 2 MB up front; the semantic-bonus data (about 8 MB) is only downloaded the first time a word's details are opened.
 
 ## Compiling
 In releases you will find a zip file containing an exe, but if you would like to compile it yourself you are welcome to do so. I compiled it using PyInstaller with the following command:
