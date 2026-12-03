@@ -177,17 +177,25 @@ function escapeHtml(s) {
 }
 
 /**
- * Matcher for the Starts / Ends fields, or null when empty. Letters match themselves,
+ * Matcher for the Starts / Ends fields (anchor "start" / "end") and Contains + IN ORDER
+ * (anchor "any"), or null when empty. Letters match themselves,
  * `*` matches any run of letters (including none) and `?` matches exactly one letter,
  * e.g. Starts "s*t" = starts with S and has a T later; Ends "?ing" = at least one letter before ING.
  */
 function affixMatcher(raw, anchor) {
   const pat = [...String(raw).toLowerCase()].filter((ch) => (ch >= "a" && ch <= "z") || ch === "*" || ch === "?").join("");
-  const core = anchor === "start" ? pat.replace(/\*+$/, "") : pat.replace(/^\*+/, ""); // trailing/leading * changes nothing
+  // A * on the open side changes nothing, and a run of stars is the same as one.
+  let core = pat.replace(/\*+/g, "*");
+  if (anchor !== "end") core = core.replace(/\*$/, "");
+  if (anchor !== "start") core = core.replace(/^\*/, "");
   if (!core) return null;
-  if (!/[*?]/.test(core)) return anchor === "start" ? (w) => w.startsWith(core) : (w) => w.endsWith(core);
-  const body = core.replace(/\*+/g, ".*").replace(/\?/g, ".");
-  const re = new RegExp(anchor === "start" ? `^${body}` : `${body}$`);
+  if (!/[*?]/.test(core)) {
+    if (anchor === "start") return (w) => w.startsWith(core);
+    if (anchor === "end") return (w) => w.endsWith(core);
+    return (w) => w.includes(core);
+  }
+  const body = core.replace(/\*/g, ".*").replace(/\?/g, ".");
+  const re = new RegExp(anchor === "start" ? `^${body}` : anchor === "end" ? `${body}$` : body);
   return (w) => re.test(w);
 }
 
@@ -1048,6 +1056,7 @@ const DB = {
     const starts = affixMatcher(q.starts, "start");
     const ends = affixMatcher(q.ends, "end");
     const cont = cleanLetters(q.contains);
+    const contOrder = q.inOrder ? affixMatcher(q.contains, "any") : null;
     const useRack = avail.length > 0;
     let wildcards = 0;
     const rackCounts = new Uint8Array(26);
@@ -1089,8 +1098,8 @@ const DB = {
       const w = rec.word;
       if (starts && !starts(w)) continue;
       if (ends && !ends(w)) continue;
+      if (contOrder && !contOrder(w)) continue;
       if (cont) {
-        if (q.inOrder && !w.includes(cont)) continue;
         if (q.exact) {
           if (contIdx.some((i) => rec.counts[i] !== contCounts[i])) continue;
         } else if (!q.inOrder) {
