@@ -95,9 +95,9 @@
         <hr>
 
         <div class="col">
-          <label for="inp-contains" class="field-lbl">Contains</label>
+          <div class="lbl-row"><label for="inp-contains" class="field-lbl">Contains</label><button type="button" class="tip-btn" data-tip="Letters the word must include. Wildcards:&#10;?  = exactly one letter (use several: ??? = three letters)&#10;*  = any number of letters, or none (** is the same as *)&#10;&#10;Q??A = 4-letter words with a Q and an A&#10;Q*A = words of any length with a Q and an A&#10;Q??A* = 4 or more letters, with a Q and an A&#10;&#10;IN ORDER: the letters must come in that order, and wildcards mark the gaps:&#10;Q??A = Q, then exactly two letters, then A&#10;Q*A = Q, then an A anywhere after it&#10;&#10;EXACT AMOUNT: each listed letter must appear exactly that many times (Q??A = one Q and one A)." aria-label="Contains: how wildcards work">?</button></div>
           <div class="row nowrap wrap-mobile">
-            <input id="inp-contains" class="text-input upper grow" placeholder="Letters that must appear in the word… (with IN ORDER: * ? wildcards)" title="With IN ORDER, * = any letters (or none) and ? = exactly one letter, e.g. A*B*C or A??B" spellcheck="false">
+            <input id="inp-contains" class="text-input upper grow" placeholder="Letters that must appear in the word…" spellcheck="false">
             <div class="row gap-sm nowrap">
               <button type="button" id="btn-in-order" class="pill toggle" title="Letters must appear together in this order">IN ORDER</button>
               <button type="button" id="btn-exact" class="pill toggle" title="Word must contain exactly this many of each letter">EXACT AMOUNT</button>
@@ -107,12 +107,12 @@
 
         <div class="grid4">
           <div class="col">
-            <label for="inp-starts" class="field-lbl">Starts</label>
-            <input id="inp-starts" class="text-input upper" placeholder="Prefix… (* ? wildcards)" spellcheck="false" title="* = any letters (or none), ? = exactly one letter. E.g. S*T, Q?A">
+            <div class="lbl-row"><label for="inp-starts" class="field-lbl">Starts</label><button type="button" class="tip-btn" data-tip="The start of the word. Wildcards:&#10;?  = exactly one letter (use several: ??? = three letters)&#10;*  = any number of letters, or none (** is the same as *)&#10;&#10;Q??A = the first 4 letters are Q, any two letters, then A&#10;Q*A = starts with Q, with an A anywhere after it" aria-label="Starts: how wildcards work">?</button></div>
+            <input id="inp-starts" class="text-input upper" placeholder="Prefix…" spellcheck="false">
           </div>
           <div class="col">
-            <label for="inp-ends" class="field-lbl">Ends</label>
-            <input id="inp-ends" class="text-input upper" placeholder="Suffix… (* ? wildcards)" spellcheck="false" title="* = any letters (or none), ? = exactly one letter. E.g. I*NG, ?OO?">
+            <div class="lbl-row"><label for="inp-ends" class="field-lbl">Ends</label><button type="button" class="tip-btn tip-end" data-tip="The end of the word. Wildcards:&#10;?  = exactly one letter (use several: ??? = three letters)&#10;*  = any number of letters, or none (** is the same as *)&#10;&#10;Q??A = the last 4 letters are Q, any two letters, then A&#10;Q*A = ends in A, with a Q anywhere before it" aria-label="Ends: how wildcards work">?</button></div>
+            <input id="inp-ends" class="text-input upper" placeholder="Suffix…" spellcheck="false">
           </div>
           <div class="col">
             <label for="sel-length-min" class="field-lbl">Length</label>
@@ -245,7 +245,7 @@
         <li><b>Sort by</b>: value, alphabetical, length or DPS. Value is the in-game word value (Scrabble points + 1.5 × length), or the chosen stat chips. DPS is an estimate based on Damage, Attack Speed and Crit, not an in-game stat.</li>
         <li><b>Stat chips</b> above the results filter to words that boost that stat, and sort by it. Pick several to rank by a combined score. DPS is an estimate, not an in-game stat.</li>
         <li><b>Upgrades</b>: set the letter upgrades you have unlocked (Silver, Gold, Diamond). Every word's stats then include them, and upgraded letters are highlighted.</li>
-        <li><b>Contains / Starts / Ends / Length / Resource</b> narrow the list further. <i>In order</i> means the letters must appear together in that order, and then <code>*</code> / <code>?</code> work as wildcards: <code>A*B*C</code> finds words with A, then B, then C, with any letters between, and <code>A??B</code> finds A and B with exactly two letters between; <i>Exact amount</i> means exactly that many of each letter. In <i>Starts</i> and <i>Ends</i>, <code>*</code> matches any run of letters (or none) and <code>?</code> exactly one letter: Starts <code>S*T</code> finds words that start with S and have a T later; Ends <code>?OO?</code> finds words whose last four letters are a letter, OO, a letter. Resource shows harvesters for the selected resources. With two or more picked, the <i>ALL / ANY</i> switch chooses between harvesters that gather all of them (default) or any of them.</li>
+        <li><b>Contains / Starts / Ends / Length / Resource</b> narrow the list further. In Contains, <code>?</code> is one more letter and <code>*</code> any number more: <code>Q??A</code> finds 4-letter words with a Q and an A. <i>In order</i> means the letters must appear in that order, and the wildcards then mark the gaps: <code>Q??A</code> is Q, exactly two letters, then A, and <code>A*B*C</code> is A, then B, then C with anything between. The <b>?</b> next to each field explains this too; <i>Exact amount</i> means exactly that many of each letter. In <i>Starts</i> and <i>Ends</i>, <code>*</code> matches any run of letters (or none) and <code>?</code> exactly one letter: Starts <code>S*T</code> finds words that start with S and have a T later; Ends <code>?OO?</code> finds words whose last four letters are a letter, OO, a letter. Resource shows harvesters for the selected resources. With two or more picked, the <i>ALL / ANY</i> switch chooses between harvesters that gather all of them (default) or any of them.</li>
         <li><b>Length</b> takes a range: e.g. <i>6 to Any</i> for 6+ letters, or <i>4 to 5</i>.</li>
         <li><b>Active quests</b>: set your level's major quest and two minor quests. Words that count toward a quest get a <b>MAJOR</b>, <b>Q1</b> or <b>Q2</b> tag. <b>Quest words only</b> hides the rest and lists words that count for more quests first. <b>✓ Done</b> marks the major quest finished and asks which reward you took: a global upgrade is listed under the quest header and shown (★) on every tower or harvester it applies to. <b>New level</b> clears the three quests but keeps your upgrades. ▾ collapses the panel. The <b>?</b> lists every quest and its target.</li>
         <li><b>Mystery word</b>: type or paste part of the definition the game shows to find the exact word, then click it to lock it in.</li>

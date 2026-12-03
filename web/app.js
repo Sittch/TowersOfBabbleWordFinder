@@ -1300,6 +1300,10 @@ const DB = {
     const ends = affixMatcher(q.ends, "end");
     const cont = cleanLetters(q.contains);
     const contOrder = q.inOrder ? affixMatcher(q.contains, "any") : null;
+    // Without IN ORDER, wildcards set the word length: each ? is one more letter, * allows any number more.
+    const contRaw = String(q.contains || "");
+    const contQ = (contRaw.match(/\?/g) || []).length, contStar = contRaw.includes("*");
+    const contLen = !q.inOrder && (contQ || contStar) ? cont.length + contQ : 0;
     const useRack = avail.length > 0;
     let wildcards = 0;
     const rackCounts = new Uint8Array(26);
@@ -1342,6 +1346,7 @@ const DB = {
       if (starts && !starts(w)) continue;
       if (ends && !ends(w)) continue;
       if (contOrder && !contOrder(w)) continue;
+      if (contLen && (contStar ? rec.length < contLen : rec.length !== contLen)) continue;
       if (cont) {
         if (q.exact) {
           if (contIdx.some((i) => rec.counts[i] !== contCounts[i])) continue;
