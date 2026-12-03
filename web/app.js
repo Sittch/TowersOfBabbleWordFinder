@@ -33,6 +33,8 @@ const RESOURCE_COLORS = {
 const TOWER_DEFAULTS = { damage: 5, range: 4, attackInterval: 1, attackSpeed: 2, health: 100, armor: 1, dps: 5.5 };
 const HARVESTER_DEFAULTS = { health: 120, armor: 0, harvestAmount: 2, harvestInterval: 3.2, harvestTypes: 1, harvestRange: 3 };
 
+// Resource filter buttons: brighter shades, matching the quest blue / green, so they're easier to tell apart.
+const RESOURCE_BUTTON_COLORS = { ore: "#303030", wood: "#2e7d32", crystal: "#1565c0" };
 const RESOURCE_FILTER_OPTIONS = [["res:ore", "Ore", "ore"], ["res:wood", "Wood", "wood"], ["res:crystal", "Crystal", "crystal"]];
 
 const DISPLAY_NAMES = {
@@ -2144,7 +2146,8 @@ function fillLengthOptions() {
 function fillResourceOptions() {
   $("effect-buttons").innerHTML = RESOURCE_FILTER_OPTIONS.map(([v, l, r]) => {
     const [, fg, bg] = RESOURCE_COLORS[r];
-    return `<button type="button" class="pill res" data-effect="${v}" style="--res-fg:${fg};--res-bg:${bg}" aria-pressed="false">${l.toUpperCase()}</button>`;
+    const btn = RESOURCE_BUTTON_COLORS[r] || fg;
+    return `<button type="button" class="pill res" data-effect="${v}" style="--res-fg:${btn};--res-bg:${bg}" aria-pressed="false">${l.toUpperCase()}</button>`;
   }).join("");
 }
 
