@@ -176,6 +176,21 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+/**
+ * Matcher for the Starts / Ends fields, or null when empty. Letters match themselves,
+ * `*` matches any run of letters (including none) and `?` matches exactly one letter,
+ * e.g. Starts "s*t" = starts with S and has a T later; Ends "?ing" = at least one letter before ING.
+ */
+function affixMatcher(raw, anchor) {
+  const pat = [...String(raw).toLowerCase()].filter((ch) => (ch >= "a" && ch <= "z") || ch === "*" || ch === "?").join("");
+  const core = anchor === "start" ? pat.replace(/\*+$/, "") : pat.replace(/^\*+/, ""); // trailing/leading * changes nothing
+  if (!core) return null;
+  if (!/[*?]/.test(core)) return anchor === "start" ? (w) => w.startsWith(core) : (w) => w.endsWith(core);
+  const body = core.replace(/\*+/g, ".*").replace(/\?/g, ".");
+  const re = new RegExp(anchor === "start" ? `^${body}` : `${body}$`);
+  return (w) => re.test(w);
+}
+
 function letterCounts(word) {
   const counts = new Uint8Array(26);
   for (let i = 0; i < word.length; i++) {
@@ -1030,8 +1045,8 @@ const DB = {
 
   search(q) {
     const avail = cleanRack(q.letters);
-    const starts = cleanLetters(q.starts);
-    const ends = cleanLetters(q.ends);
+    const starts = affixMatcher(q.starts, "start");
+    const ends = affixMatcher(q.ends, "end");
     const cont = cleanLetters(q.contains);
     const useRack = avail.length > 0;
     let wildcards = 0;
@@ -1072,8 +1087,8 @@ const DB = {
       }
       if (effects.length && (rec.kind !== "HARVESTER" || !(q.effectAny ? effects.some(hasTag) : effects.every(hasTag)))) continue;
       const w = rec.word;
-      if (starts && !w.startsWith(starts)) continue;
-      if (ends && !w.endsWith(ends)) continue;
+      if (starts && !starts(w)) continue;
+      if (ends && !ends(w)) continue;
       if (cont) {
         if (q.inOrder && !w.includes(cont)) continue;
         if (q.exact) {
