@@ -118,8 +118,9 @@ hr { border: none; border-top: 1px solid #c8c8c8; margin: 0; width: 100%; }
 .pill.kind.on[data-kind="TOWER"] { background: var(--tower); color: #263238; }
 .pill.kind.on[data-kind="HARVESTER"] { background: var(--harvester); color: #fff; }
 .pill.kind.on[data-kind="MOD"] { background: var(--mod); color: #263238; }
-.pill.sort-mode { background: #1565c0; border-color: #1565c0; color: #fff; min-width: 124px; }
-.pill.sort-mode.alpha { background: #6a1b9a; border-color: #6a1b9a; }
+#sel-sort { min-width: 140px; }
+.pill.res { border-color: var(--res-bg); flex: 1 1 0; padding: 0 8px; }
+.pill.res.on { background: var(--res-fg); border-color: var(--res-fg); color: #fff; }
 #btn-collapse { background: #6a1b9a; border-color: #6a1b9a; color: #fff; }
 #btn-collapse.collapsed { background: #1565c0; border-color: #1565c0; }
 .pill.danger { border-color: #b71c1c; color: #b71c1c; }

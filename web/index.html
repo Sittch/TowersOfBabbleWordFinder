@@ -16,7 +16,7 @@
     <header class="header">
       <div>
         <h1><span class="brand">TOWERS OF BABBLE</span> <span class="brand-sub">WORD FINDER</span></h1>
-        <p class="muted small">Enter your available letters, then press <b>Find words</b>. Web version of Levi's Word Finder (version 4).</p>
+        <p class="muted small">Enter your available letters, then press <b>Find words</b>. Web app created by <a href="https://github.com/Sittch/TowersOfBabbleWordFinder" target="_blank" rel="noopener">Sittch</a>. Original tool created by <a href="https://github.com/Mootzfeldt/TowersOfBabbleWordFinder" target="_blank" rel="noopener">Levi</a> (version 4).</p>
       </div>
       <div class="header-right">
         <button id="btn-help" class="icon-btn" title="How to use" aria-label="How to use">?</button>
@@ -60,8 +60,13 @@
             </div>
           </div>
           <div class="col">
-            <span class="field-lbl">Sort by</span>
-            <button type="button" id="btn-sort-mode" class="pill sort-mode">VALUE</button>
+            <label class="field-lbl" for="sel-sort">Sort by</label>
+            <select id="sel-sort" class="text-input select" title="Value sorts by word value, or by the selected stat chips">
+              <option value="value">Value</option>
+              <option value="alphabetical">Alphabetical</option>
+              <option value="length">Length</option>
+              <option value="dps">DPS</option>
+            </select>
           </div>
           <div class="col">
             <label class="field-lbl" for="sel-order">Order</label>
@@ -119,8 +124,8 @@
             </div>
           </div>
           <div class="col">
-            <label for="sel-effect" class="field-lbl">Resource</label>
-            <select id="sel-effect" class="text-input select"></select>
+            <span class="field-lbl">Resource</span>
+            <div class="row gap-sm nowrap" id="effect-buttons" title="Show harvesters for any of the selected resources"></div>
           </div>
         </div>
         <div id="quests-section">
@@ -229,10 +234,10 @@
       <ul class="help">
         <li><b>Available letters</b>: type the letters you have and press Enter. Use <code>?</code> or <code>*</code> for a blank/wildcard. Leave empty to browse every word.</li>
         <li><b>Show</b>: pick which unit types to list: towers, harvesters and mods.</li>
-        <li><b>Sort by</b>: switch between value and alphabetical. Value is the in-game word value (Scrabble points + 1.5 × length), or the chosen stat.</li>
+        <li><b>Sort by</b>: value, alphabetical, length or DPS. Value is the in-game word value (Scrabble points + 1.5 × length), or the chosen stat chips. DPS is an estimate based on Damage, Attack Speed and Crit, not an in-game stat.</li>
         <li><b>Stat chips</b> above the results filter to words that boost that stat, and sort by it. Pick several to rank by a combined score. DPS is an estimate, not an in-game stat.</li>
         <li><b>Upgrades</b>: set the letter upgrades you have unlocked (Silver, Gold, Diamond). Every word's stats then include them, and upgraded letters are highlighted.</li>
-        <li><b>Contains / Starts / Ends / Length / Resource</b> narrow the list further. <i>In order</i> means the letters must appear together in that order; <i>Exact amount</i> means exactly that many of each letter. Resource shows harvesters for that resource.</li>
+        <li><b>Contains / Starts / Ends / Length / Resource</b> narrow the list further. <i>In order</i> means the letters must appear together in that order; <i>Exact amount</i> means exactly that many of each letter. Resource shows harvesters for any of the selected resources (pick one or more).</li>
         <li id="help-quests"><b>Active quests</b>: pick the Major quest and the two other quests on your level. Words that advance a quest get a ★ / Q2 / Q3 flag, the count shows next to Available letters, and the quest chips above the results show only those words (pick two to find words that advance both). Change or clear a slot when you complete a quest.</li>
         <li><b>Length</b> takes a range: e.g. <i>6 to Any</i> for 6+ letters, or <i>4 to 5</i>.</li>
         <li><b>Clever mode</b> lists combinations of words that use <i>every</i> available letter. Click a combination to see each word.</li>

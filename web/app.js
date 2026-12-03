@@ -34,7 +34,7 @@ const RESOURCE_COLORS = {
 const TOWER_DEFAULTS = { damage: 5, range: 4, attackInterval: 1, attackSpeed: 2, health: 100, armor: 1, dps: 5.5 };
 const HARVESTER_DEFAULTS = { health: 120, armor: 0, harvestAmount: 2, harvestInterval: 3.2, harvestTypes: 1, harvestRange: 3 };
 
-const RESOURCE_FILTER_OPTIONS = [["", "No filter"], ["res:ore", "Ore"], ["res:wood", "Wood"], ["res:crystal", "Crystal"]];
+const RESOURCE_FILTER_OPTIONS = [["res:ore", "Ore", "ore"], ["res:wood", "Wood", "wood"], ["res:crystal", "Crystal", "crystal"]];
 
 const DISPLAY_NAMES = {
   curse: "Curse", damage: "Damage", dps: "DPS",
@@ -70,6 +70,8 @@ const STAT_FILTERS = [
   ["multi_harvest", "MULTI HARVEST", "#2A732E"], ["harvest_aura", "HARVEST AURA", "#237429"],
   ["curse", "CURSE", "#962AD7"], ["dps", "DPS", "#B71C1C"],
 ];
+const HIDDEN_STAT_CHIPS = new Set(["dps"]); // DPS is a Sort by option instead of a chip
+const SORT_MODES = ["value", "alphabetical", "length", "dps"];
 const STAT_FILTER_TOOLTIPS = {
   dps: "Not a stat found in the game — an approximation based on Damage, Attack Speed, and Crit.",
 };
@@ -1044,6 +1046,7 @@ const DB = {
     const contIdx = [];
     for (let i = 0; i < 26; i++) if (contCounts[i]) contIdx.push(i);
     const favs = q.favorites, used = q.usedWords;
+    const effects = q.effect ? q.effect.split(",") : [];
 
     const results = [];
     for (const rec of this.units) {
@@ -1065,7 +1068,7 @@ const DB = {
         }
         if (needed > wildcards) continue;
       }
-      if (q.effect && (rec.kind !== "HARVESTER" || !rec.tags.has(q.effect))) continue;
+      if (effects.length && (rec.kind !== "HARVESTER" || !effects.some((e) => rec.tags.has(e)))) continue;
       const w = rec.word;
       if (starts && !w.startsWith(starts)) continue;
       if (ends && !w.endsWith(ends)) continue;
@@ -1090,6 +1093,13 @@ function sortResults(results, sortBy, desc, grouped) {
     } else {
       results.sort(desc ? (a, b) => cmpStr(a.word, b.word) : (a, b) => cmpStr(b.word, a.word));
     }
+    return;
+  }
+  if (sortBy === "length") {
+    // Longest (or shortest) first; ties by word value, highest first.
+    results.sort(desc
+      ? (a, b) => b.length - a.length || b.wordValue - a.wordValue || cmpStr(a.word, b.word)
+      : (a, b) => a.length - b.length || b.wordValue - a.wordValue || cmpStr(a.word, b.word));
     return;
   }
   if (sortBy === "points" || sortBy === "value") {
@@ -1260,7 +1270,8 @@ const state = {
   form: { inOrder: false, exact: false },
   kinds: new Set(Array.isArray(prefs.kinds) ? prefs.kinds : ["TOWER", "HARVESTER", "MOD"]),
   sortBy: "points",
-  sortMode: prefs.sortMode === "alphabetical" ? "alphabetical" : "value",
+  sortMode: SORT_MODES.includes(prefs.sortMode) ? prefs.sortMode : "value",
+  effects: new Set(), // selected resource filters (any of)
   descending: prefs.descending !== false,
   groupByLength: !!prefs.groupByLength,
   includeTwo: !!prefs.includeTwo,
@@ -1303,7 +1314,7 @@ function formSnapshot() {
     ends: $("inp-ends").value,
     minLen,
     maxLen,
-    effect: $("sel-effect").value,
+    effect: RESOURCE_FILTER_OPTIONS.map(([v]) => v).filter((v) => state.effects.has(v)).join(","),
   };
 }
 
@@ -1373,7 +1384,7 @@ function runSearch(reset = true) {
     return;
   }
 
-  const baseSort = state.sortMode === "alphabetical" ? "alphabetical" : state.sortBy === "combined_stats" ? "points" : state.sortBy;
+  const baseSort = state.sortMode !== "value" ? state.sortMode : state.sortBy === "combined_stats" ? "points" : state.sortBy;
   const base = DB.search({
     ...q, favoritesOnly: state.favoritesOnly, favorites: state.favorites,
     usedOnly: state.usedOnly, hideUsed: state.hideUsed, usedWords: state.usedWords,
@@ -1445,6 +1456,7 @@ function finishRender() {
 
 function renderStatFilters() {
   $("stat-filters").innerHTML = STAT_FILTERS.map(([key, label, color], i) => {
+    if (HIDDEN_STAT_CHIPS.has(key)) return "";
     const on = state.statFilters.has(key);
     const count = state.statCounts[i];
     const tip = STAT_FILTER_TOOLTIPS[key] ? ` title="${escapeHtml(STAT_FILTER_TOOLTIPS[key])}"` : "";
@@ -1586,6 +1598,7 @@ function validWordFor(matches) {
 }
 
 function activeStat() {
+  if (state.sortMode === "dps") return "dps";
   return state.sortMode === "value" && !["points", "combined_stats"].includes(state.sortBy) ? state.sortBy : null;
 }
 
@@ -1964,9 +1977,8 @@ function setToggle(btn, on) {
 
 function syncControls() {
   document.querySelectorAll("#kind-buttons .kind").forEach((b) => setToggle(b, state.kinds.has(b.dataset.kind)));
-  const sm = $("btn-sort-mode");
-  sm.textContent = state.sortMode === "alphabetical" ? "ALPHABETICAL" : "VALUE";
-  sm.classList.toggle("alpha", state.sortMode === "alphabetical");
+  $("sel-sort").value = state.sortMode;
+  document.querySelectorAll("#effect-buttons .res").forEach((b) => setToggle(b, state.effects.has(b.dataset.effect)));
   $("sel-order").value = state.descending ? "desc" : "asc";
   setToggle($("btn-group"), state.groupByLength);
   setToggle($("btn-two"), state.includeTwo);
@@ -2027,7 +2039,10 @@ function fillLengthOptions() {
 }
 
 function fillResourceOptions() {
-  $("sel-effect").innerHTML = RESOURCE_FILTER_OPTIONS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
+  $("effect-buttons").innerHTML = RESOURCE_FILTER_OPTIONS.map(([v, l, r]) => {
+    const [, fg, bg] = RESOURCE_COLORS[r];
+    return `<button type="button" class="pill res" data-effect="${v}" style="--res-fg:${fg};--res-bg:${bg}" aria-pressed="false">${l.toUpperCase()}</button>`;
+  }).join("");
 }
 
 function toast(msg, type = "") {
@@ -2075,7 +2090,7 @@ function applyForm() {
 
 function resetAll() {
   for (const id of ["inp-letters", "inp-contains", "inp-starts", "inp-ends"]) $(id).value = "";
-  $("sel-effect").value = "";
+  state.effects.clear();
   state.form.inOrder = state.form.exact = false;
   state.kinds = new Set(["TOWER", "HARVESTER", "MOD"]);
   state.sortBy = "points";
@@ -2125,7 +2140,7 @@ function toggleFavorite(word) {
 
 function toggleStatFilter(key) {
   if (state.statFilters.has(key)) state.statFilters.delete(key); else state.statFilters.add(key);
-  state.sortMode = "value";
+  if (state.sortMode === "alphabetical") state.sortMode = "value";
   const selected = STAT_FILTERS.map(([k]) => k).filter((k) => state.statFilters.has(k));
   state.sortBy = selected.length > 1 ? "combined_stats" : selected[0] || "points";
   syncControls();
@@ -2543,8 +2558,13 @@ function bindEvents() {
     updatePending();
     runSearch(true);
   });
-  $("sel-effect").addEventListener("change", () => {
-    state.applied.effect = $("sel-effect").value;
+  $("effect-buttons").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-effect]");
+    if (!b) return;
+    const v = b.dataset.effect;
+    if (state.effects.has(v)) state.effects.delete(v); else state.effects.add(v);
+    syncControls();
+    state.applied.effect = formSnapshot().effect;
     updatePending();
     runSearch(true);
   });
@@ -2558,8 +2578,8 @@ function bindEvents() {
     if (state.kinds.has(k)) state.kinds.delete(k); else state.kinds.add(k);
     syncControls(); savePrefs(); runSearch(true);
   });
-  $("btn-sort-mode").addEventListener("click", () => {
-    state.sortMode = state.sortMode === "value" ? "alphabetical" : "value";
+  $("sel-sort").addEventListener("change", (e) => {
+    state.sortMode = SORT_MODES.includes(e.target.value) ? e.target.value : "value";
     syncControls(); savePrefs(); runSearch(true);
   });
   $("sel-order").addEventListener("change", (e) => { state.descending = e.target.value === "desc"; savePrefs(); runSearch(true); });
