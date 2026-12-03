@@ -121,6 +121,7 @@ hr { border: none; border-top: 1px solid #c8c8c8; margin: 0; width: 100%; }
 #sel-sort { min-width: 140px; }
 .pill.res { border-color: var(--res-bg); flex: 1 1 0; padding: 0 8px; }
 .res-mode { font-size: 10px; padding: 1px 8px; line-height: 1.3; }
+.pill.res[data-effect="res:ore"]:not(.on) { border-color: #000; }
 .pill.res.on { background: var(--res-fg); border-color: var(--res-fg); color: #fff; }
 #btn-collapse { background: #6a1b9a; border-color: #6a1b9a; color: #fff; }
 #btn-collapse.collapsed { background: #1565c0; border-color: #1565c0; }
@@ -130,6 +131,7 @@ hr { border: none; border-top: 1px solid #c8c8c8; margin: 0; width: 100%; }
 .pending { color: var(--orange); }
 .fav-count { color: #d93829; }
 .curse-count { color: var(--cursed); }
+.quest-count { color: #c25e00; cursor: help; }
 
 /* Loading */
 .loading { display: flex; gap: 14px; align-items: center; }
