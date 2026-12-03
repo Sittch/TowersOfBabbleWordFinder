@@ -1677,18 +1677,15 @@ function renderBanner() {
   fav.textContent = `♥ ${fmtInt(f)} ${f === 1 ? "favorite" : "favorites"} found`;
   cur.hidden = c === 0;
   cur.textContent = `☠ ${fmtInt(c)} ${c === 1 ? "cursed word" : "cursed words"}`;
-  // Words that advance at least one active quest, with a per-quest breakdown on hover.
-  const active = activeWordQuests();
-  const perQuest = active.map(() => 0);
-  let qn = 0;
-  for (const r of state.matches) {
-    let any = false;
-    active.forEach(([i, q, def], k) => { if (def.test(r, q, i)) { perQuest[k]++; any = true; } });
-    if (any) qn++;
+  // One colored count per active word quest, in the same colors as the MAJOR / Q1 / Q2 word tags.
+  const parts = [];
+  for (const [i, q, def] of activeWordQuests()) {
+    const n = state.matches.reduce((t, r) => t + (def.test(r, q, i) ? 1 : 0), 0);
+    if (!n) continue;
+    parts.push(`<span class="qcount qt-${i}" title="${escapeHtml(`${SLOT_NAMES[i]}: ${def.title(q)}`)}"><span class="qflag qt-${i}">${SLOT_TAGS[i]}</span>${fmtInt(n)} ${n === 1 ? "word" : "words"}</span>`);
   }
-  qst.hidden = qn === 0;
-  qst.textContent = `★ ${fmtInt(qn)} quest ${qn === 1 ? "word" : "words"}`;
-  qst.title = active.map(([i, q, def], k) => `${SLOT_TAGS[i]} ${def.title(q)}: ${fmtInt(perQuest[k])}`).join("\n");
+  qst.hidden = !parts.length;
+  qst.innerHTML = parts.join("");
 }
 
 function validWordFor(matches) {
