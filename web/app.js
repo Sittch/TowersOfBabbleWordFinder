@@ -26,15 +26,13 @@ const KIND_META = {
 
 const RESOURCE_COLORS = {
   ore: ["O", "#303030", "#AAAAAA"],
-  crystal: ["C", "#134B73", "#88C9FE"],
-  wood: ["W", "#1E5626", "#8BD094"],
+  crystal: ["C", "#1565c0", "#BBDEFB"], // the quest blue
+  wood: ["W", "#2e7d32", "#C8E6C9"], // the quest green
 };
 
 const TOWER_DEFAULTS = { damage: 5, range: 4, attackInterval: 1, attackSpeed: 2, health: 100, armor: 1, dps: 5.5 };
 const HARVESTER_DEFAULTS = { health: 120, armor: 0, harvestAmount: 2, harvestInterval: 3.2, harvestTypes: 1, harvestRange: 3 };
 
-// Resource filter buttons: brighter shades, matching the quest blue / green, so they're easier to tell apart.
-const RESOURCE_BUTTON_COLORS = { ore: "#303030", wood: "#2e7d32", crystal: "#1565c0" };
 const RESOURCE_FILTER_OPTIONS = [["res:ore", "Ore", "ore"], ["res:wood", "Wood", "wood"], ["res:crystal", "Crystal", "crystal"]];
 
 const DISPLAY_NAMES = {
@@ -2146,8 +2144,7 @@ function fillLengthOptions() {
 function fillResourceOptions() {
   $("effect-buttons").innerHTML = RESOURCE_FILTER_OPTIONS.map(([v, l, r]) => {
     const [, fg, bg] = RESOURCE_COLORS[r];
-    const btn = RESOURCE_BUTTON_COLORS[r] || fg;
-    return `<button type="button" class="pill res" data-effect="${v}" style="--res-fg:${btn};--res-bg:${bg}" aria-pressed="false">${l.toUpperCase()}</button>`;
+    return `<button type="button" class="pill res" data-effect="${v}" style="--res-fg:${fg};--res-bg:${bg}" aria-pressed="false">${l.toUpperCase()}</button>`;
   }).join("");
 }
 
