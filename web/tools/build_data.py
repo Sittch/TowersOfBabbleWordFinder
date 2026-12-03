@@ -13,6 +13,9 @@ It writes, into web/data/:
                      precomputed top-N thresholds) as one gzip'd binary file.
                      The browser only downloads it when semantic bonuses are
                      first shown.
+
+data/mystery_defs.json (definitions for the MYSTERY WORD quest, from the game's
+definitions.json) is not built here; it is committed as-is.
 """
 
 import base64

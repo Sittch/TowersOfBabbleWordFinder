@@ -40,7 +40,6 @@
           <label for="inp-letters" class="field-lbl">Available letters</label>
           <span id="lbl-fav-count" class="small bold fav-count" hidden></span>
           <span id="lbl-curse-count" class="small bold curse-count" hidden></span>
-          <span id="lbl-quest-count" class="small bold quest-count" hidden></span>
           <span id="lbl-letter-count" class="small muted push-right">0 letters (browsing all)</span>
         </div>
         <div class="row nowrap">
@@ -131,18 +130,25 @@
             <div class="row gap-sm nowrap" id="effect-buttons"></div>
           </div>
         </div>
-        <div id="quests-section">
-        <hr>
-        <div class="col">
-          <div class="row between">
-            <span class="field-lbl">Active quests</span>
-            <button type="button" id="btn-quests-clear" class="mini" title="Clear all three quest slots">CLEAR ALL</button>
-          </div>
-          <div id="quest-slots" class="quest-slots"></div>
-        </div>
-        </div>
         <div id="lbl-pending" class="small bold pending" hidden>• Press FIND WORDS (or Enter) to apply filter changes</div>
       </form>
+    </section>
+
+    <section class="panel quest-panel" id="quest-panel" hidden>
+      <div class="row between wrap">
+        <div class="row gap-sm">
+          <button type="button" id="btn-quest-collapse" class="q-collapse" aria-controls="quest-slots" aria-expanded="true" title="Hide quests">▾</button>
+          <span class="field-lbl">Active quests</span>
+          <button type="button" id="btn-quests" class="q-help" title="All quests and their targets" aria-label="All quests and their targets">?</button>
+        </div>
+        <div class="row gap-sm wrap">
+          <button type="button" id="btn-quest-only" class="pill toggle" title="Only list words that count toward an active quest">QUEST WORDS ONLY</button>
+          <button type="button" id="btn-quest-reset" class="pill" title="Clear all three quests and bring back the major quest">NEW LEVEL</button>
+        </div>
+      </div>
+      <div id="quest-summary" class="quest-summary" hidden></div>
+      <div id="quest-boosts" class="quest-boosts" hidden></div>
+      <div id="quest-slots" class="quest-slots"></div>
     </section>
 
     <section class="panel results-panel" id="results-panel" hidden>
@@ -150,7 +156,6 @@
         <span class="field-lbl">Results</span>
         <span id="lbl-result-count" class="small bold muted">0 words found</span>
       </div>
-      <div id="quest-filters" class="stat-filters quest-filters" aria-label="Filter by quest" hidden></div>
       <div id="stat-filters" class="stat-filters" aria-label="Filter by boosted stat"></div>
       <hr>
       <div id="results" class="results"></div>
@@ -158,7 +163,7 @@
 
     <footer class="footer muted small">
       Word data extracted from the game files of Towers of Babble by Everybody House Games. Fan-made tool, not affiliated with the developers.
-      Favorites, used words and letter upgrades are saved in this browser.
+      Favorites, used words, letter upgrades and quests are saved in this browser.
     </footer>
   </div>
 
@@ -241,8 +246,9 @@
         <li><b>Stat chips</b> above the results filter to words that boost that stat, and sort by it. Pick several to rank by a combined score. DPS is an estimate, not an in-game stat.</li>
         <li><b>Upgrades</b>: set the letter upgrades you have unlocked (Silver, Gold, Diamond). Every word's stats then include them, and upgraded letters are highlighted.</li>
         <li><b>Contains / Starts / Ends / Length / Resource</b> narrow the list further. <i>In order</i> means the letters must appear together in that order, and then <code>*</code> / <code>?</code> work as wildcards: <code>A*B*C</code> finds words with A, then B, then C, with any letters between, and <code>A??B</code> finds A and B with exactly two letters between; <i>Exact amount</i> means exactly that many of each letter. In <i>Starts</i> and <i>Ends</i>, <code>*</code> matches any run of letters (or none) and <code>?</code> exactly one letter: Starts <code>S*T</code> finds words that start with S and have a T later; Ends <code>?OO?</code> finds words whose last four letters are a letter, OO, a letter. Resource shows harvesters for the selected resources. With two or more picked, the <i>ALL / ANY</i> switch chooses between harvesters that gather all of them (default) or any of them.</li>
-        <li id="help-quests"><b>Active quests</b>: pick the Major quest and the two other quests on your level. Words that advance a quest get a ★ / Q2 / Q3 flag, the count shows next to Available letters, and the quest chips above the results show only those words (pick two to find words that advance both). Change or clear a slot when you complete a quest.</li>
         <li><b>Length</b> takes a range: e.g. <i>6 to Any</i> for 6+ letters, or <i>4 to 5</i>.</li>
+        <li><b>Active quests</b>: set your level's major quest and two minor quests. Words that count toward a quest get a <b>MAJOR</b>, <b>Q1</b> or <b>Q2</b> tag. <b>Quest words only</b> hides the rest and lists words that count for more quests first. <b>✓ Done</b> marks the major quest finished and asks which reward you took: a global upgrade is listed under the quest header and shown (★) on every tower or harvester it applies to. <b>New level</b> clears the three quests but keeps your upgrades. ▾ collapses the panel. The <b>?</b> lists every quest and its target.</li>
+        <li><b>Mystery word</b>: type or paste part of the definition the game shows to find the exact word, then click it to lock it in.</li>
         <li><b>Clever mode</b> lists combinations of words that use <i>every</i> available letter. Click a combination to see each word.</li>
         <li>Click a word to see all its stats, its difficulty and its <b>semantic bonuses</b> (the mods or towers it pairs with for a bonus). <b>USE</b> copies the word, removes its letters from your available letters and marks it as used; <b>HIDE USED</b> and <b>✓ USED</b> then filter by that. <b>DEFINITION</b> looks the word up. ♡ saves it as a favorite.</li>
       </ul>
@@ -270,6 +276,65 @@
           <button class="pill pill-blue" value="close">CLOSE</button>
         </div>
       </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-quests" class="dialog wide">
+    <form method="dialog" class="dialog-inner">
+      <div class="row between">
+        <h2>Quests</h2>
+        <button class="icon-btn" value="close" aria-label="Close">✕</button>
+      </div>
+      <p class="small muted">Read from the game files. Each level has a major quest and minor quests, which reward a stat bonus. Below difficulty 4, major quest targets are scaled down (the triple-class quest is not). Every quest can be set in a slot; word quests flag matching words, and board quests are shown as a reminder.</p>
+
+      <h3>Major quests</h3>
+      <table class="quest-table">
+        <thead><tr><th>Quest</th><th>Goal</th><th class="num">Target</th><th>Finder</th></tr></thead>
+        <tbody>
+          <tr><td>USE {N} {X}s, rare</td><td>Use one letter from Q X J Z in completed words</td><td class="num">3</td><td class="yes">Flags words with the letter</td></tr>
+          <tr><td>USE {N} {X}s, high</td><td>Use one letter from F H V W Y K</td><td class="num">5</td><td class="yes">Flags words with the letter</td></tr>
+          <tr><td>USE {N} {X}s, mid</td><td>Use one letter from D G B C M P</td><td class="num">7</td><td class="yes">Flags words with the letter</td></tr>
+          <tr><td>USE {N} {X}s, common</td><td>Use one letter from A E I O U L N S T R (vowels only when 1-point consonants are banned)</td><td class="num">12</td><td class="yes">Flags words with the letter</td></tr>
+          <tr><td>WORDS OF 7+ LETTERS</td><td>Make words of 7 or more letters</td><td class="num">5</td><td class="yes">Flags words</td></tr>
+          <tr><td>WORDS OF 8+ LETTERS</td><td>Make words of 8 or more letters</td><td class="num">3</td><td class="yes">Flags words</td></tr>
+          <tr><td>THREE-LETTER WORDS</td><td>Words of exactly 3 letters</td><td class="num">15</td><td class="yes">Flags words</td></tr>
+          <tr><td>FOUR-LETTER WORDS</td><td>Words of exactly 4 letters</td><td class="num">12</td><td class="yes">Flags words</td></tr>
+          <tr><td>FIVE-LETTER WORDS</td><td>Words of exactly 5 letters</td><td class="num">10</td><td class="yes">Flags words</td></tr>
+          <tr><td>SIX-LETTER WORDS</td><td>Words of exactly 6 letters</td><td class="num">7</td><td class="yes">Flags words</td></tr>
+          <tr><td>SEVEN-LETTER WORDS</td><td>Words of exactly 7 letters</td><td class="num">4</td><td class="yes">Flags words</td></tr>
+          <tr><td>A {N}+ LETTER WORD</td><td>Make a word of 12 or more letters</td><td class="num">1</td><td class="yes">Flags words</td></tr>
+          <tr><td>CURSED WORDS</td><td>Make cursed words</td><td class="num">6</td><td class="yes">Flags words</td></tr>
+          <tr><td>RACK CLEARS</td><td>Use every letter on your rack</td><td class="num">5</td><td class="yes">Flags words using all your letters</td></tr>
+          <tr><td>AN {N}+ LETTER META WORD</td><td>Spell a meta word of 8+ letters with your buildings</td><td class="num">1</td><td class="no">Board quest</td></tr>
+          <tr><td>BUILDINGS DESTROYED</td><td>Have buildings destroyed by the enemy (deleting doesn't count)</td><td class="num">13</td><td class="no">Board quest</td></tr>
+          <tr><td>MINE OUT {N} NODES</td><td>Mine resource nodes down to 0</td><td class="num">3</td><td class="no">Board quest</td></tr>
+          <tr><td>HOLD {N} WOOD</td><td>Have this much wood at one time</td><td class="num">1,250</td><td class="no">Board quest</td></tr>
+          <tr><td>HOLD {N} ORE</td><td>Have this much ore at one time</td><td class="num">1,250</td><td class="no">Board quest</td></tr>
+          <tr><td>HOLD {N} CRYSTAL</td><td>Have this much crystal at one time</td><td class="num">1,000</td><td class="no">Board quest</td></tr>
+          <tr><td>TRIPLE-CLASS BUILDING</td><td>Control a building with 3+ secret classes</td><td class="num">1</td><td class="no">Board quest</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Minor quests</h3>
+      <table class="quest-table">
+        <thead><tr><th>Quest</th><th>Goal</th><th class="num">Target</th><th>Finder</th></tr></thead>
+        <tbody>
+          <tr><td>AN 8+ LETTER WORD</td><td>Make a word with 8 or more letters</td><td class="num">1</td><td class="yes">Flags words</td></tr>
+          <tr><td>2 TRIPLE-LETTER WORDS</td><td>Words with the same letter 3+ times</td><td class="num">2</td><td class="yes">Flags words</td></tr>
+          <tr><td>A QUADRUPLE LETTER</td><td>A word with the same letter 4+ times</td><td class="num">1</td><td class="yes">Flags words</td></tr>
+          <tr><td>2 DOUBLE-PAIR WORDS</td><td>Words with two different letters twice each</td><td class="num">2</td><td class="yes">Flags words</td></tr>
+          <tr><td>A 14+ POINT WORD</td><td>Tile points across the word total 14+</td><td class="num">1</td><td class="yes">Flags words</td></tr>
+          <tr><td>Y AS THE ONLY VOWEL</td><td>No A/E/I/O/U, and uses a Y</td><td class="num">1</td><td class="yes">Flags words</td></tr>
+          <tr><td>A VOWEL-HEAVY WORD</td><td>6+ letters with at most two consonants (Y counts as a vowel)</td><td class="num">1</td><td class="yes">Flags words</td></tr>
+          <tr><td>3 BOOKENDED WORDS</td><td>Words that begin and end with the same letter</td><td class="num">3</td><td class="yes">Flags words</td></tr>
+          <tr><td>2 PALINDROMES</td><td>Words that read the same backwards</td><td class="num">2</td><td class="yes">Flags words</td></tr>
+          <tr><td>MAKE '…'</td><td>Make one given 8-letter word (24 possible)</td><td class="num">1</td><td class="yes">Flags the word</td></tr>
+          <tr><td>MYSTERY WORD</td><td>Make the 4–5 letter word that matches the definition shown</td><td class="num">1</td><td class="yes">Definition search</td></tr>
+          <tr><td>FULLY MODDED</td><td>Control 4 buildings that each hold 2 modifiers</td><td class="num">4</td><td class="no">Board quest</td></tr>
+          <tr><td>3 OF A KIND</td><td>Control 3 copies of the same tower or harvester</td><td class="num">3</td><td class="no">Board quest</td></tr>
+        </tbody>
+      </table>
+      <div class="row end"><button class="pill pill-blue" value="close">CLOSE</button></div>
     </form>
   </dialog>
 

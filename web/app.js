@@ -15,7 +15,6 @@ const STORE = {
   prefs: "tob-word-finder:prefs",
   upgrades: "tob-word-finder:letter-upgrades",
   dictionary: "tob-word-finder:dictionary-url",
-  quests: "tob-word-finder:quests",
 };
 
 const KIND_META = {
@@ -237,6 +236,250 @@ function buildDefinitionUrl(base, word) {
   const cleaned = normalizeDictionaryUrl(base);
   const encoded = encodeURIComponent(word).replace(/%20/g, "+");
   return cleaned.includes("{word}") ? cleaned.split("{word}").join(encoded) : cleaned + encoded;
+}
+
+// ---------------------------------------------------------------------------
+// Quests: rules match the game's Quests class (SticksAndStones.Sim.Quests)
+// ---------------------------------------------------------------------------
+// The 24 words the "MAKE '...'" quest can ask for.
+const QUEST_GOAL_WORDS = "elephant sandwich computer mountain treasure dinosaur umbrella hospital building children birthday keyboard painting vacation daughter shoulder magazine princess tomorrow football sunshine airplane notebook lighting".split(" ");
+const QUEST_GOAL_SET = new Set(QUEST_GOAL_WORDS);
+// "MYSTERY WORD" answers: 4-5 letter words from definition_quest_words.txt.
+const QUEST_MYSTERY_WORDS = new Set("abbey abbot abyss acre admin adobe adult afro agent agony alarm alias alley alloy ally alpha altar alto angel anger anglo anime ankle ante apex apple apron arbor area aria armor army arrow arson aspen asset atlas atom attic audio aunt aura axle azure babe baby bacon badge bait baker ball band bank barb bard barge bark barn baron bash basil basin basis bass batch bath baton beach beam beard beast beau beef beer bell belle belly belt bench berry berth beta bias bible biker bill binge birch bird birth blade blah blaze bliss bloc block blog bloke blood blow blues bluff blur board boat body bolt bomb bond bone bonus book boon boot booth booty booze boss bout bowel boxer brain brake brand brat brawl bread bribe brick bride brig brink brook broom broth brow brute buddy buggy bulk bully bunch bunk bunny bush buyer cabin cable cadet cage cake calf camel cameo camp canal candy cane canon cape cargo cart case cash caste cave cedar cent chad chain chair chaos chap char charm cheek cheer chef chest child chili chill chin china chip choir chord chow chunk cider cigar city clan clash class claw clay clerk cliff clip cloak clock clone cloth cloud clown club clue coach coal coast coat coca coco code coin cola colon color colt coma comb comet cone coop copy coral cord core corn corps cost cosy couch coup court crab crate craze cream creed creek crest crew crib crime crook crop crowd crown crust cube cuff cult curb curve cutie cycle daddy daisy dale data date dawn death debit debt debut decay deck decor deed deer deity deli dell delta demo demon denim depot depth derby desk devil diary diet digit dime diner ding dino dirk disc dish ditch ditto diva dive diver dock doggy doll dome donor door dose doubt dough dozen drake drama dream drone drug drum duct dude duel dues duet duke dunes dusk dust duty dyer eagle earl east ebony edge elbow elder elite enemy entry envoy eric error essay ethic ethos euro event evil exec exit expo face fact fairy faith fang farce farm fart fate fault fauna fear feast feat fence fest fetus feud fever fiat fiber field fife film filth finch fire fish fist flag flair flame flare flea flesh flint flock flood floor flora flour flow fluid flute flux focus foil folk folks folly food fool foot force ford fork form fort forum frame fraud freak frog front fuel fund funds funk gala gale game gamma gang gate geez gene genie genre genus ghost giant gift gill gimme girl gland glass glee glen globe gloom glory gloss glove goal goat gold golf gong goods goose gown grace grade grain gram grape graph grass grave greed grid grief grill grit group grove guard guest guild guilt guise gulf guru guts habit hair half hall halo hand hare harm harp hart hash haste havoc hawk haze head heart heat heath hedge heel heir hell helm hemp herb herd hero hike hill hind hinge hive hoax hobby hole holly home honey hoop horn horse hose host hound hour house hulk hymn hype icing icon idiot idol image imam inbox inch index indie inlet input intel intro iris iron irony isle item ivory jacks jade jail java jazz jeans jedi jeep jelly jenny jesus jewel jock joey joint joke joker judas juice junk junta jury kale kappa karma khan kind king kitty kiwi knee knife knob knot kraft kudos lack lady lake lama lamb lamp lance land lane lapse laser lava lawn layer leaf leak lease leash ledge lemon lens lever lewis liar libel life lily limb lime limit line linen lion litre liver load loaf loan lobby logic login logo lord lore loser loss lotus lover luck lump lunch lung lust lyric mace macro madam mafia magic maid mains maize maker male mall mane manga mania manor mare marsh mart mask mason mass mast mate maxim mayor maze mead meal means meat medal medic melon meme memo menu mercy merit mesa mess meter meth metro midi midst might mill mimic mind mine miner mint mist mixer mode model modem mojo mole money monk month mood moon moose moron moss motel moth motif motor motto mound mouse mouth movie mule mummy mural music must myth name nana nanny navy neck neon nerd nerve nest news nexus niche night ninja node noel noise nope norm north nose noun nova novel nude nylon oasis oath ocean odds odor omega onion onset oops opera orbit order organ otter oven owner oxide ozone pace pact paddy pagan page pain pair palm panel panic pants papa paper park part party past pasta patch path patio patty paul pawn peace peak pedal peek penny peril phase phone piano piece pier pile pill pilot pine pipe piper pity pixel pizza plaid plane plank plant plate plaza plea plot plug plus poem poet poker pole poll polo pond pony poop pope pork port post pouch pound power prank prey price pride privy proof prop props prose proxy psalm puck pulp pulse pupil puppy purse quake queen quest queue quota rabbi race racer rack raft rage rail rain ramen ramp ranch range rank ratio razor realm rear rebel reed reef rehab rein relic remix resin rest retro rhyme rice rider riff rifle rift right riot rite river road robe rock rodeo rogue role romeo roof room root rope rose rotor rouge round route rover ruby ruin rule ruler rumor saga sage saint salad sale salsa salt sand satin sauce scalp scam scar scarf scene scent scoop scope score scrap scum seam seat sect sense setup sewer shack shade shaft shah sham shame shark shear sheen sheep sheet shelf shell ship shire shirt shiva shock shoe shop shore shot shred side siege sight sigma siren site size skate skill skin skirt skull slab slave slick slit slope slot smear smith smoke snail snake snow soap sock soda soil sole solo song sort soul sound soup south space spade spam spark speed spell spice spike spine spite spoke spoon sport spot spray spree spur squad squid stack staff stall star stash state steak steel stein step stick stint stock stone stool store storm story stove strap straw strip study stuff stump stunt surf sushi swamp swan swat sweat swine sword synod synth syrup table taco tail tale tang tank task taste taxi teens tempo tenor tense tent text theft theme thief thigh thing thorn thug thumb tick tide tiger till time timer titan title toad today token toll tomb tone tonic tool tooth topic torso tory tour towel tower town track tract trade trait tram trap trash tray tree trek trey trial trick trio trip troll troop trout truce trunk truth tube tummy tumor tuna turf tutor twin type tyre uncle union unit unity urine usage value valve vapor vase vault vegan vein venom vent venue verb verse veto vibe vicar vice video view villa vine viola virus vista vodka vogue voice volt voter vowel wage wager wagon waist wall waltz ware wasp water watt wave wedge weed week weir welsh west whale wharf wheat wheel while wick widow width wife wiki will wind wine wing wire witch wolf woman womb wont wood woods wool word world worm wound wrath wrist yacht yahoo yang yard yarn year yeast yoga youth yuan zinc zone".split(" "));
+const QUEST_HIGH_SCORE = 14;
+const QUESTS_KEY = "tob-word-finder:quests";
+
+function maxRepeat(rec) { let m = 0; for (const c of rec.counts) if (c > m) m = c; return m; }
+function pairCount(rec) { let n = 0; for (const c of rec.counts) if (c >= 2) n++; return n; }
+function consonantCount(w) { let n = 0; for (const ch of w) if (ch >= "a" && ch <= "z" && !"aeiouy".includes(ch)) n++; return n; }
+const isYOnlyVowel = (w) => !/[aeiou]/.test(w) && w.includes("y");
+const isPalindrome = (w) => w.length > 1 && w === [...w].reverse().join("");
+const letterIdx = (ch) => (ch ? ch.toLowerCase().charCodeAt(0) - 97 : -1);
+
+// Each quest: label (dropdown), title(q) (slot heading, like the game's), desc,
+// and test(rec, q) for word-based quests. board: true = not decided by words.
+const useLetter = (target, pool, tier) => ({
+  major: true, target, pool,
+  label: `USE ${target} ${tier} LETTERS (${pool.split("").join(" ")})`,
+  title: (q) => `USE ${target} ${q.letter ? q.letter + "s" : "…"}`,
+  desc: `Use ${target} tiles of the chosen letter in completed words. The game picks the letter from ${pool.split("").join(" ")}.`,
+  test: (r, q) => !!q.letter && r.counts[letterIdx(q.letter)] > 0,
+  flag: (r, q) => { const n = r.counts[letterIdx(q.letter)]; return n > 1 ? `×${n}` : ""; },
+});
+const wordsOf = (target, label, desc, test) => ({ major: true, target, label: `${target} ${label}`, title: () => `${target} ${label}`, desc, test });
+const board = (major, target, label, desc) => ({ major, target, label, title: () => label, desc, board: true });
+
+const QUEST_KINDS = {
+  // Major quests
+  UseLetterRare: useLetter(3, "QXJZ", "RARE"),
+  UseLetterHigh: useLetter(5, "FHVWYK", "HIGH"),
+  UseLetterMid: useLetter(7, "DGBCMP", "MID"),
+  UseLetterCommon: useLetter(12, "AEIOULNSTR", "COMMON"),
+  Words7Plus: wordsOf(5, "WORDS OF 7+ LETTERS", "Make words of 7 or more letters.", (r) => r.length >= 7),
+  Words8Plus: wordsOf(3, "WORDS OF 8+ LETTERS", "Make words of 8 or more letters.", (r) => r.length >= 8),
+  WordsExactly3: wordsOf(15, "THREE-LETTER WORDS", "Make words of exactly 3 letters.", (r) => r.length === 3),
+  WordsExactly4: wordsOf(12, "FOUR-LETTER WORDS", "Make words of exactly 4 letters.", (r) => r.length === 4),
+  WordsExactly5: wordsOf(10, "FIVE-LETTER WORDS", "Make words of exactly 5 letters.", (r) => r.length === 5),
+  WordsExactly6: wordsOf(7, "SIX-LETTER WORDS", "Make words of exactly 6 letters.", (r) => r.length === 6),
+  WordsExactly7: wordsOf(4, "SEVEN-LETTER WORDS", "Make words of exactly 7 letters.", (r) => r.length === 7),
+  Word12Plus: { major: true, target: 1, label: "A 12+ LETTER WORD", title: () => "A 12+ LETTER WORD", desc: "Make a word of 12 or more letters.", test: (r) => r.length >= 12 },
+  CursedWordsMade: wordsOf(6, "CURSED WORDS", "Make cursed words.", (r) => r.isCursed),
+  RackClears: {
+    major: true, target: 5, label: "5 RACK CLEARS", title: () => "5 RACK CLEARS",
+    desc: "Use every letter on your rack. Flags words that use all your available letters.",
+    test: (r) => { const n = cleanRack(state.applied.letters).length; return n > 0 && r.length === n; },
+  },
+  MetaWord8Plus: board(true, 1, "AN 8+ LETTER META WORD", "Spell a meta word of 8+ letters with your buildings."),
+  BuildingsDestroyed: board(true, 13, "13 BUILDINGS DESTROYED", "Have buildings destroyed by the enemy (deleting doesn't count)."),
+  MineNodes: board(true, 3, "MINE OUT 3 NODES", "Mine resource nodes down to 0."),
+  HoldWood: board(true, 1250, "HOLD 1250 WOOD", "Have this much wood at one time."),
+  HoldOre: board(true, 1250, "HOLD 1250 ORE", "Have this much ore at one time."),
+  HoldCrystal: board(true, 1000, "HOLD 1000 CRYSTAL", "Have this much crystal at one time."),
+  ThreeClassBuildings: board(true, 1, "1 TRIPLE-CLASS BUILDING", "Control a building with 3+ secret classes."),
+  // Minor quests
+  Word8Plus: { target: 1, label: "AN 8+ LETTER WORD", title: () => "AN 8+ LETTER WORD", desc: "Make a word with 8 or more letters.", test: (r) => r.length >= 8 },
+  TripleLetterWords: { target: 2, label: "2 TRIPLE-LETTER WORDS", title: () => "2 TRIPLE-LETTER WORDS", desc: "Make 2 words that each contain the same letter 3 or more times.", test: (r) => maxRepeat(r) >= 3 },
+  QuadLetterWord: { target: 1, label: "A QUADRUPLE LETTER", title: () => "A QUADRUPLE LETTER", desc: "Make a word that contains the same letter 4 or more times.", test: (r) => maxRepeat(r) >= 4 },
+  TwoPairWords: { target: 2, label: "2 DOUBLE-PAIR WORDS", title: () => "2 DOUBLE-PAIR WORDS", desc: "Make 2 words that each contain two different letters twice.", test: (r) => pairCount(r) >= 2 },
+  Word15Score: { target: 1, label: "A 14+ POINT WORD", title: () => "A 14+ POINT WORD", desc: "Make a word worth 14 or more points across its tiles. Uses the fixed letter values; tile upgrades don't change it.", test: (r) => r.scrabble >= QUEST_HIGH_SCORE },
+  YOnlyVowel: { target: 1, label: "Y AS THE ONLY VOWEL", title: () => "Y AS THE ONLY VOWEL", desc: "Make a word with no A/E/I/O/U that uses a Y.", test: (r) => isYOnlyVowel(r.word) },
+  OneConsonant6: { target: 1, label: "A VOWEL-HEAVY WORD", title: () => "A VOWEL-HEAVY WORD", desc: "Make a word of 6+ letters with at most two consonants (Y counts as a vowel).", test: (r) => r.length >= 6 && consonantCount(r.word) <= 2 },
+  BeginEndSame: { target: 3, label: "3 BOOKENDED WORDS", title: () => "3 BOOKENDED WORDS", desc: "Make 3 words that begin and end with the same letter.", test: (r) => r.length > 1 && r.word[0] === r.word[r.length - 1] },
+  Palindromes: { target: 2, label: "2 PALINDROMES", title: () => "2 PALINDROMES", desc: "Make 2 words that read the same backwards.", test: (r) => isPalindrome(r.word) },
+  SpecificWord: {
+    target: 1, label: "MAKE '…' (8-letter goal word)", title: (q) => (q.goal ? `MAKE '${q.goal.toUpperCase()}'` : "MAKE '…'"),
+    desc: "Make the given 8-letter word. Pick it below, or leave it on any to flag all 24 possible goal words.",
+    test: (r, q) => (q.goal ? r.word === q.goal : QUEST_GOAL_SET.has(r.word)),
+  },
+  DefinitionWord: {
+    target: 1, label: "MYSTERY WORD", title: () => "MYSTERY WORD",
+    desc: "Make the 4–5 letter word whose definition the game shows. Optionally search the definition below.",
+    test: (r, q, slot) => {
+      if (q.pick) return r.word === q.pick;
+      if (q.defLen && r.length !== +q.defLen) return false;
+      const hits = state.mysteryHits[slot];
+      return hits ? hits.has(r.word) : QUEST_MYSTERY_WORDS.has(r.word);
+    },
+  },
+  AllBuildings2Mods: board(false, 4, "FULLY MODDED", "Control 4 buildings that each hold 2 modifiers."),
+  ControlThreeSame: board(false, 3, "3 OF A KIND", "Control 3 copies of the same tower or harvester."),
+};
+const MAJOR_KIND_IDS = Object.keys(QUEST_KINDS).filter((k) => QUEST_KINDS[k].major);
+const MINOR_KIND_IDS = Object.keys(QUEST_KINDS).filter((k) => !QUEST_KINDS[k].major);
+const SLOT_NAMES = ["MAJOR QUEST", "MINOR QUEST 1", "MINOR QUEST 2"];
+const SLOT_TAGS = ["MAJOR", "Q1", "Q2"];
+
+const emptyQuest = () => ({ kind: "", letter: "", goal: "", defQuery: "", defLen: "", pick: "", done: false, reward: "" });
+
+function loadQuests() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(QUESTS_KEY) || "null");
+    if (Array.isArray(raw) && raw.length === 3) {
+      return raw.map((q, i) => {
+        const out = { ...emptyQuest(), ...(q && typeof q === "object" ? q : {}) };
+        const ids = i === 0 ? MAJOR_KIND_IDS : MINOR_KIND_IDS;
+        if (!ids.includes(out.kind)) out.kind = "";
+        return out;
+      });
+    }
+  } catch { /* ignore */ }
+  return [emptyQuest(), emptyQuest(), emptyQuest()];
+}
+
+function saveQuests() {
+  try { localStorage.setItem(QUESTS_KEY, JSON.stringify(state.quests)); } catch { /* ignore */ }
+}
+
+// Slots whose quest can be checked against a word right now.
+function activeWordQuests() {
+  const out = [];
+  state.quests.forEach((q, i) => {
+    const def = QUEST_KINDS[q.kind];
+    if (!def || def.board || (i === 0 && q.done)) return;
+    if (def.pool && !q.letter) return;
+    out.push([i, q, def]);
+  });
+  return out;
+}
+
+function questMatches(rec, active = activeWordQuests()) {
+  const hits = [];
+  for (const [i, q, def] of active) if (def.test(rec, q, i)) hits.push(i);
+  return hits;
+}
+
+function questFlagsHtml(rec) {
+  const active = activeWordQuests();
+  if (!active.length) return "";
+  const out = [];
+  for (const [i, q, def] of active) {
+    if (!def.test(rec, q, i)) continue;
+    const extra = def.flag ? def.flag(rec, q) : "";
+    out.push(`<span class="qflag qt-${i}" title="${escapeHtml(def.title(q))}">${SLOT_TAGS[i]}${extra ? ` ${extra}` : ""}</span>`);
+  }
+  return out.join("");
+}
+
+// Major quest reward: "Draft a global upgrade, OR give one building a third mod slot".
+// The game deals 3 cards from BuffType; each card's value is
+// max(0.25, round4(34.32 * BuffPerBudget(type) * CrystalTypeScale(type))), from balance.json.
+// applies: T = towers, H = harvesters, B = all buildings.
+const GLOBAL_BUFFS = [
+  ["damage", "Damage", 23.25, "T"],
+  ["range", "Range", 5.75, "B"],
+  ["armor", "Armor", 11.5, "B"],
+  ["health", "Health", 205.5, "B"],
+  ["harvest_amount", "Harvest Amount", 6, "H"],
+  ["harvest_interval", "Harvest Speed", 1.75, "H", "s interval"],
+  ["attack_speed", "Attack Speed", 1.5, "T"],
+  ["splash", "Splash", 2.75, "T"],
+  ["poison", "Poison", 23.75, "T"],
+  ["chain", "Chain", 4.75, "T"],
+  ["multishot", "Multishot", 2.75, "T"],
+  ["pierce", "Pierce", 3.5, "T"],
+  ["crit", "Crit", 137.25, "T", "%"],
+  ["slow", "Slow", 85.75, "T"],
+  ["stun", "Stun", 57.25, "T"],
+  ["knockback", "Knockback", 11.5, "T"],
+  ["heal_aura", "Heal Aura", 5.5, "B"],
+  ["slow_aura", "Slow Aura", 6.75, "B"],
+  ["burn_aura", "Burn Aura", 6.75, "B"],
+  ["dmg_buff_aura", "Dmg Aura", 4.5, "B"],
+  ["firerate_buff_aura", "Atk Spd Aura", 4.5, "B"],
+  ["armor_buff_aura", "Armor Aura", 5.5, "B"],
+  ["harvest_aura", "Harvest Aura", 6.25, "B"],
+  ["multi_harvest", "Multi-Harvest", 1.25, "H"],
+];
+const GLOBAL_BUFF_BY_KEY = Object.fromEntries(GLOBAL_BUFFS.map((b) => [b[0], b]));
+const BOOSTS_KEY = "tob-word-finder:boosts";
+
+function loadBoosts() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BOOSTS_KEY) || "[]");
+    return Array.isArray(raw) ? raw.filter((b) => b && GLOBAL_BUFF_BY_KEY[b.key] && Number.isFinite(+b.value)).map((b) => ({ key: b.key, value: +b.value })) : [];
+  } catch { return []; }
+}
+function saveBoosts() {
+  try { localStorage.setItem(BOOSTS_KEY, JSON.stringify(state.boosts)); } catch { /* ignore */ }
+}
+function boostText(key, value) {
+  const b = GLOBAL_BUFF_BY_KEY[key];
+  if (b[4] === "s interval") return `−${fmtNum(value, 2)}s Harvest Interval`;
+  return `+${fmtNum(value, 2)}${b[4] === "%" ? "%" : ""} ${b[1]}`;
+}
+// Totals of the global boosts that apply to this word's unit type.
+function boostsFor(rec) {
+  if (!state.boosts.length || rec.kind === "MOD") return [];
+  const tot = new Map();
+  for (const { key, value } of state.boosts) {
+    const scope = GLOBAL_BUFF_BY_KEY[key][3];
+    if (scope === "T" && rec.kind !== "TOWER") continue;
+    if (scope === "H" && rec.kind !== "HARVESTER") continue;
+    tot.set(key, (tot.get(key) || 0) + value);
+  }
+  return [...tot];
+}
+function boostsHtml(rec) {
+  const list = boostsFor(rec);
+  if (!list.length) return "";
+  return `<div class="boost-line" title="Global upgrades from major quests (apply to every ${rec.kind === "TOWER" ? "tower" : "harvester"})">★ ${list.map(([k, v]) => escapeHtml(boostText(k, v))).join(" · ")}</div>`;
+}
+
+// Mystery word definitions (data/mystery_defs.json, built from definitions.json)
+let MYSTERY_DEFS = null;
+let mysteryDefsLoading = null;
+function loadMysteryDefs() {
+  if (MYSTERY_DEFS) return Promise.resolve(MYSTERY_DEFS);
+  if (!mysteryDefsLoading) {
+    mysteryDefsLoading = fetch("data/mystery_defs.json")
+      .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+      .then((d) => (MYSTERY_DEFS = d))
+      .catch((e) => { mysteryDefsLoading = null; throw e; });
+  }
+  return mysteryDefsLoading;
+}
+
+const DEF_STOP = new Set("a an the of or and to in on for by with as at is be from that which who its it this".split(" "));
+function searchDefinitions(query, len) {
+  if (!MYSTERY_DEFS) return [];
+  const tokens = (query.toLowerCase().match(/[a-z0-9']+/g) || []).filter((t) => t.length > 1 && !DEF_STOP.has(t));
+  if (!tokens.length) return [];
+  const qNorm = query.toLowerCase().replace(/\s+/g, " ").trim();
+  const res = [];
+  for (const [word, def] of Object.entries(MYSTERY_DEFS)) {
+    if (len && word.length !== +len) continue;
+    const d = def.toLowerCase();
+    let n = 0;
+    for (const t of tokens) if (d.includes(t)) n++;
+    if (!n) continue;
+    const exact = d.replace(/\s+/g, " ").includes(qNorm) ? 1 : 0;
+    res.push([word, def, n / tokens.length + exact]);
+  }
+  res.sort((a, b) => b[2] - a[2] || cmpStr(a[0], b[0]));
+  const best = res.length ? res[0][2] : 0;
+  // Keep full matches; when there are none, keep the closest partial matches.
+  const cut = best >= 1 ? 1 : best;
+  return res.filter((r) => r[2] >= cut).slice(0, 50);
 }
 
 // ---------------------------------------------------------------------------
@@ -1170,97 +1413,6 @@ function sortCombined(results, baseResults, keys, statCounts, desc, grouped) {
 }
 
 // ---------------------------------------------------------------------------
-// Quests: one Major quest plus two side quests active on a level. Each slot
-// holds a quest type and (for some types) a parameter; matching words get a flag.
-// ---------------------------------------------------------------------------
-// Off until the real in-game quest types are known; flip to true to show the quest panel again.
-const QUESTS_ENABLED = false;
-
-const QUEST_SLOTS = [
-  { label: "MAJOR", short: "★", name: "Major quest", color: "#B7791F" },
-  { label: "QUEST 2", short: "2", name: "Quest 2", color: "#00838F" },
-  { label: "QUEST 3", short: "3", name: "Quest 3", color: "#3949AB" },
-];
-
-const maxLetterRepeat = (rec) => { let m = 0; for (const c of rec.counts) if (c > m) m = c; return m; };
-
-/** param: null | "number" | "letters" | "kind" | "words". test(rec, value, ctx) -> boolean. */
-const QUEST_TYPES = [
-  { id: "palindrome", label: "Palindrome", hint: "Reads the same backwards, e.g. LEVEL",
-    test: (r) => r.length >= 3 && r.word === [...r.word].reverse().join("") },
-  { id: "same_ends", label: "Starts and ends with the same letter", hint: "e.g. TOAST",
-    test: (r) => r.word[0] === r.word[r.length - 1] },
-  { id: "double", label: "Double letter (two in a row)", hint: "e.g. BOOK",
-    test: (r) => /(.)\1/.test(r.word) },
-  { id: "repeat3", label: "Same letter 3+ times", hint: "Anywhere in the word, e.g. BANANA",
-    test: (r) => maxLetterRepeat(r) >= 3 },
-  { id: "repeat4", label: "Same letter 4+ times", hint: "Anywhere in the word, e.g. MISSISSIPPI",
-    test: (r) => maxLetterRepeat(r) >= 4 },
-  { id: "min_length", label: "At least N letters", param: "number", placeholder: "N", def: "7",
-    test: (r, n) => r.length >= n },
-  { id: "exact_length", label: "Exactly N letters", param: "number", placeholder: "N", def: "5",
-    test: (r, n) => r.length === n },
-  { id: "min_value", label: "Word value at least N", param: "number", placeholder: "N", def: "30",
-    test: (r, n) => r.wordValue >= n },
-  { id: "contains", label: "Contains letter(s)", param: "letters", placeholder: "e.g. Z",
-    test: (r, v) => { const c = letterCounts(v); return c.every((n, i) => r.counts[i] >= n); } },
-  { id: "starts", label: "Starts with", param: "letters", placeholder: "e.g. QU",
-    test: (r, v) => r.word.startsWith(v) },
-  { id: "ends", label: "Ends with", param: "letters", placeholder: "e.g. ING",
-    test: (r, v) => r.word.endsWith(v) },
-  { id: "kind", label: "Spell a tower / harvester / mod", param: "kind", def: "TOWER",
-    test: (r, k) => (k === "CURSED" ? r.isCursed : r.kind === k && !r.isCursed) },
-  { id: "new_word", label: "New word (not yet made)", hint: "Uses your used words; import your game save in Options to fill them",
-    test: (r, _v, ctx) => !ctx.used.has(r.word) },
-  { id: "words", label: "Specific words", param: "words", placeholder: "Words, separated by spaces or commas",
-    hint: "e.g. a communal quest's word list" },
-];
-const QUEST_BY_ID = new Map(QUEST_TYPES.map((t) => [t.id, t]));
-const QUEST_KIND_OPTIONS = [["TOWER", "Tower"], ["HARVESTER", "Harvester"], ["MOD", "Mod"], ["CURSED", "Cursed word"]];
-
-const emptyQuest = () => ({ type: "", param: "" });
-
-function normalizeQuests(raw) {
-  return QUEST_SLOTS.map((_, i) => {
-    const q = Array.isArray(raw) ? raw[i] : null;
-    const type = q && typeof q.type === "string" && QUEST_BY_ID.has(q.type) ? q.type : "";
-    return { type, param: type && typeof q.param === "string" ? q.param : "" };
-  });
-}
-
-/** Returns a predicate for one quest slot, or null when the slot is empty / incomplete. */
-function compileQuest(q, ctx) {
-  const t = QUEST_BY_ID.get(q.type);
-  if (!t) return null;
-  if (t.id === "words") {
-    const set = new Set(String(q.param).toLowerCase().split(/[^a-z]+/).filter(Boolean));
-    return set.size ? (r) => set.has(r.word) : null;
-  }
-  let v = null;
-  if (t.param === "number") {
-    v = parseFloat(q.param);
-    if (!Number.isFinite(v)) return null;
-  } else if (t.param === "letters") {
-    v = cleanLetters(q.param);
-    if (!v) return null;
-  } else if (t.param === "kind") {
-    v = q.param || t.def;
-  }
-  return (r) => t.test(r, v, ctx);
-}
-
-function questDescription(q) {
-  const t = QUEST_BY_ID.get(q.type);
-  if (!t) return "";
-  if (!t.param) return t.label;
-  const p = String(q.param || "").trim();
-  if (t.param === "kind") return `Spell a ${(QUEST_KIND_OPTIONS.find(([k]) => k === (p || t.def)) || [, p])[1].toLowerCase()}`;
-  if (t.param === "number") return t.label.replace("N", p || "N");
-  if (t.param === "words") { const n = p.split(/[^A-Za-z]+/).filter(Boolean).length; return `Specific words (${n})`; }
-  return `${t.label} ${p.toUpperCase()}`;
-}
-
-// ---------------------------------------------------------------------------
 // Persistence
 // ---------------------------------------------------------------------------
 function loadJson(key, fallback) {
@@ -1274,13 +1426,13 @@ const loadWordSet = (key) => { const l = loadJson(key, []); return new Set(Array
 const saveFavorites = () => saveJson(STORE.favorites, [...state.favorites].sort(), "Could not save favorites in this browser.");
 const saveUsed = () => saveJson(STORE.used, [...state.usedWords].sort(), "Could not save used words in this browser.");
 const saveUpgrades = () => saveJson(STORE.upgrades, state.letterUpgrades);
-const saveQuests = () => saveJson(STORE.quests, state.quests);
 
 function savePrefs() {
   saveJson(STORE.prefs, {
     kinds: [...state.kinds], sortMode: state.sortMode, descending: state.descending,
     groupByLength: state.groupByLength, includeTwo: state.includeTwo, useBlacklist: DB.useBlacklist,
     effectAny: state.effectAny,
+    questOnly: state.questOnly, questCollapsed: state.questCollapsed,
   });
 }
 
@@ -1309,10 +1461,6 @@ const state = {
   hideUsed: false,
   statFilters: new Set(),
   statCounts: new Array(STAT_FILTERS.length).fill(0),
-  quests: normalizeQuests(loadJson(STORE.quests, [])),
-  questTests: [null, null, null], // compiled predicates for the current search
-  questFilters: new Set(), // slot indexes that results must advance
-  questCounts: [0, 0, 0],
   letterUpgrades: storedUpgrades && typeof storedUpgrades === "object" && !Array.isArray(storedUpgrades) ? storedUpgrades : {},
   selectedUpgradeLetter: null,
   matches: [],
@@ -1326,6 +1474,13 @@ const state = {
   open: new Set(), // words whose detail panel is open
   openCombos: new Set(), // "wc:index"
   semUi: new Map(), // word -> { filter, limit }
+  quests: loadQuests(),
+  boosts: loadBoosts(),
+  questCollapsed: !!prefs.questCollapsed,
+  questOnly: !!prefs.questOnly,
+  mysteryHits: [null, null, null],
+  questCounts: [null, null, null],
+  baseWords: null,
 };
 DB.useBlacklist = prefs.useBlacklist !== false;
 
@@ -1407,18 +1562,34 @@ function runSearch(reset = true) {
     state.combos = [];
     state.combosTruncated = false;
     state.statCounts.fill(0);
-    compileQuests();
-    state.questCounts = [0, 0, 0];
+    state.questCounts = [null, null, null];
+    state.baseWords = null;
     finishRender();
     return;
   }
 
   const baseSort = state.sortMode !== "value" ? state.sortMode : state.sortBy === "combined_stats" ? "points" : state.sortBy;
-  const base = DB.search({
+  let base = DB.search({
     ...q, favoritesOnly: state.favoritesOnly, favorites: state.favorites,
     usedOnly: state.usedOnly, hideUsed: state.hideUsed, usedWords: state.usedWords,
     kinds: q.effect ? new Set(["HARVESTER"]) : state.kinds, includeTwo: state.includeTwo,
   });
+
+  // Quests: count words per active quest; QUEST WORDS ONLY keeps just those words.
+  state.baseWords = new Set(base.map((r) => r.word));
+  const activeQ = activeWordQuests();
+  const qCounts = [null, null, null];
+  for (const [i] of activeQ) qCounts[i] = 0;
+  const questHits = new Map();
+  if (activeQ.length) {
+    for (const rec of base) {
+      const hits = questMatches(rec, activeQ);
+      for (const i of hits) qCounts[i]++;
+      if (hits.length) questHits.set(rec, hits.length);
+    }
+    if (state.questOnly) base = base.filter((r) => questHits.has(r));
+  }
+  state.questCounts = qCounts;
 
   const counts = new Array(STAT_FILTERS.length).fill(0);
   for (const rec of base) {
@@ -1426,8 +1597,6 @@ function runSearch(reset = true) {
     while (m) { const bit = m & -m; counts[31 - Math.clz32(bit)]++; m ^= bit; }
   }
   state.statCounts = counts;
-  compileQuests();
-  state.questCounts = state.questTests.map((t) => (t ? base.reduce((n, r) => n + (t(r) ? 1 : 0), 0) : 0));
 
   const selected = STAT_FILTERS.map(([k]) => k).filter((k) => state.statFilters.has(k));
   let matches = base;
@@ -1435,14 +1604,15 @@ function runSearch(reset = true) {
     const req = selected.reduce((m, k) => m | BIT[k], 0);
     matches = base.filter((r) => (r.positiveMask & req) === req);
   }
-  const questReq = [...state.questFilters].map((i) => state.questTests[i]).filter(Boolean);
-  if (questReq.length) matches = matches.filter((r) => questReq.every((t) => t(r)));
+
   if (!state.clever) {
     if (selected.length > 1 && state.sortBy === "combined_stats" && state.sortMode === "value") {
       sortCombined(matches, base, selected, counts, state.descending, state.groupByLength);
     } else {
       sortResults(matches, baseSort, state.descending, state.groupByLength);
     }
+    // Words that count for more quests first (stable, so the chosen sort holds within each tier).
+    if (state.questOnly && activeQ.length > 1 && !state.groupByLength) matches.sort((a, b) => questHits.get(b) - questHits.get(a));
   }
   state.matches = matches;
 
@@ -1477,8 +1647,8 @@ function finishRender() {
     lbl.textContent = `${fmtInt(n)} ${n === 1 ? "word" : "words"} found`;
   }
   renderStatFilters();
-  renderQuestFilters();
   renderBanner();
+  renderQuestCounts();
   renderResults();
   syncCollapseButton();
 }
@@ -1494,130 +1664,14 @@ function renderStatFilters() {
 }
 
 function renderBanner() {
-  const fav = $("lbl-fav-count"), cur = $("lbl-curse-count"), qst = $("lbl-quest-count");
-  if (!cleanRack(state.applied.letters).length) { fav.hidden = cur.hidden = qst.hidden = true; return; }
+  const fav = $("lbl-fav-count"), cur = $("lbl-curse-count");
+  if (!cleanRack(state.applied.letters).length) { fav.hidden = cur.hidden = true; return; }
   const f = state.matches.filter((r) => state.favorites.has(r.word)).length;
   const c = state.matches.filter((r) => r.isCursed).length;
   fav.hidden = f === 0;
   fav.textContent = `♥ ${fmtInt(f)} ${f === 1 ? "favorite" : "favorites"} found`;
   cur.hidden = c === 0;
   cur.textContent = `☠ ${fmtInt(c)} ${c === 1 ? "cursed word" : "cursed words"}`;
-  const tests = state.questTests.filter(Boolean);
-  const q = tests.length ? state.matches.filter((r) => tests.some((t) => t(r))).length : 0;
-  qst.hidden = q === 0;
-  qst.textContent = `★ ${fmtInt(q)} quest ${q === 1 ? "word" : "words"}`;
-  qst.title = state.questTests.map((t, i) => (t ? `${QUEST_SLOTS[i].name}: ${questDescription(state.quests[i])}` : "")).filter(Boolean).join("\n");
-}
-
-function renderQuestSlots() {
-  $("quest-slots").innerHTML = QUEST_SLOTS.map((slot, i) => {
-    const q = state.quests[i];
-    const t = QUEST_BY_ID.get(q.type);
-    const opts = `<option value="">None</option>` + QUEST_TYPES.map((qt) => `<option value="${qt.id}"${qt.id === q.type ? " selected" : ""}>${escapeHtml(qt.label)}</option>`).join("");
-    let param = "";
-    if (t && t.param === "kind") {
-      const cur = q.param || t.def;
-      param = `<select class="text-input select" data-q-param="${i}" aria-label="${slot.name} unit type">${QUEST_KIND_OPTIONS.map(([k, l]) => `<option value="${k}"${k === cur ? " selected" : ""}>${l}</option>`).join("")}</select>`;
-    } else if (t && t.param === "words") {
-      param = `<textarea class="text-input upper" rows="2" data-q-param="${i}" placeholder="${escapeHtml(t.placeholder)}" spellcheck="false" aria-label="${slot.name} words">${escapeHtml(q.param)}</textarea>`;
-    } else if (t && t.param) {
-      const num = t.param === "number";
-      param = `<input class="text-input${num ? "" : " upper"}" data-q-param="${i}" ${num ? 'type="number" inputmode="decimal" min="0"' : 'spellcheck="false"'} placeholder="${escapeHtml(t.placeholder || "")}" value="${escapeHtml(q.param)}" aria-label="${slot.name} value">`;
-    }
-    const hint = t && t.hint ? `<div class="q-hint">${escapeHtml(t.hint)}</div>` : "";
-    return `<div class="quest-slot${t ? "" : " empty"}" style="--qc:${slot.color}">
-      <div class="quest-slot-top"><span class="quest-slot-lbl">${slot.short === "★" ? "★ " : ""}${slot.label}</span>${t ? `<button type="button" class="quest-clear" data-q-clear="${i}" title="Quest done: clear this slot" aria-label="Clear ${slot.name}">✕</button>` : ""}</div>
-      <select class="text-input select" data-q-type="${i}" aria-label="${slot.name} type">${opts}</select>${param}${hint}</div>`;
-  }).join("");
-}
-
-let questTimer = 0;
-function questsChanged(immediate) {
-  saveQuests();
-  clearTimeout(questTimer);
-  if (immediate) runSearch(false);
-  else questTimer = setTimeout(() => runSearch(false), 250);
-}
-
-function bindQuestEvents() {
-  const box = $("quest-slots");
-  box.addEventListener("change", (e) => {
-    const typeSel = e.target.closest("[data-q-type]");
-    if (typeSel) {
-      const i = +typeSel.dataset.qType;
-      const t = QUEST_BY_ID.get(typeSel.value);
-      state.quests[i] = { type: t ? t.id : "", param: t && t.def ? t.def : "" };
-      renderQuestSlots();
-      const p = box.querySelector(`[data-q-param="${i}"]`);
-      if (p && p.tagName !== "SELECT") p.focus();
-      questsChanged(true);
-      return;
-    }
-    const param = e.target.closest("[data-q-param]");
-    if (param) { state.quests[+param.dataset.qParam].param = param.value; questsChanged(true); }
-  });
-  box.addEventListener("input", (e) => {
-    const param = e.target.closest("[data-q-param]");
-    if (!param || param.tagName === "SELECT") return;
-    state.quests[+param.dataset.qParam].param = param.value;
-    questsChanged(false);
-  });
-  box.addEventListener("keydown", (e) => {
-    // Enter in a quest box should not submit the search form (but still applies the quest).
-    if (e.key === "Enter" && e.target.matches("input[data-q-param]")) { e.preventDefault(); questsChanged(true); }
-  });
-  box.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-q-clear]");
-    if (!b) return;
-    const i = +b.dataset.qClear;
-    state.quests[i] = emptyQuest();
-    state.questFilters.delete(i);
-    renderQuestSlots();
-    questsChanged(true);
-  });
-  $("btn-quests-clear").addEventListener("click", () => {
-    state.quests = normalizeQuests([]);
-    state.questFilters.clear();
-    renderQuestSlots();
-    questsChanged(true);
-  });
-  $("quest-filters").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-quest-filter]");
-    if (!b) return;
-    const i = +b.dataset.questFilter;
-    if (state.questFilters.has(i)) state.questFilters.delete(i); else state.questFilters.add(i);
-    runSearch(true);
-  });
-}
-
-function compileQuests() {
-  if (!QUESTS_ENABLED) { state.questTests = [null, null, null]; state.questFilters.clear(); return; }
-  const ctx = { used: state.usedWords };
-  state.questTests = state.quests.map((q) => compileQuest(q, ctx));
-  for (const i of [...state.questFilters]) if (!state.questTests[i]) state.questFilters.delete(i);
-}
-
-function renderQuestFilters() {
-  const el = $("quest-filters");
-  const active = state.questTests.map((t, i) => (t ? i : -1)).filter((i) => i >= 0);
-  el.hidden = !active.length || state.clever;
-  if (el.hidden) { el.innerHTML = ""; return; }
-  el.innerHTML = `<span class="field-lbl quest-lbl">Quests</span>` + active.map((i) => {
-    const slot = QUEST_SLOTS[i], on = state.questFilters.has(i), count = state.questCounts[i];
-    const desc = questDescription(state.quests[i]);
-    return `<button type="button" class="chip quest-chip${on ? " on" : ""}${count || on ? "" : " zero"}" data-quest-filter="${i}" style="background:${on ? slot.color : lighten(slot.color)}" aria-pressed="${on}" title="${escapeHtml(`${slot.name}: ${desc}. Click to show only words that advance it.`)}"><span class="count">${fmtInt(count)}</span>${slot.short === "★" ? "★ " : ""}${escapeHtml(desc.toUpperCase())}</button>`;
-  }).join("");
-}
-
-/** Small flags next to a word for each active quest it advances. */
-function questMarks(rec) {
-  let h = "";
-  state.questTests.forEach((t, i) => {
-    if (!t || !t(rec)) return;
-    const slot = QUEST_SLOTS[i];
-    h += `<span class="quest-mark" style="background:${slot.color}" title="${escapeHtml(`Advances ${slot.name}: ${questDescription(state.quests[i])}`)}">${slot.short === "★" ? "★" : `Q${slot.short}`}</span>`;
-  });
-  return h;
 }
 
 function validWordFor(matches) {
@@ -1795,9 +1849,10 @@ function unitHeaderHtml(rec, { chevron, preview, open }) {
       <div class="unit-left">
         <div class="unit-title">
           <button type="button" class="heart${fav ? " on" : ""}" data-action="fav" title="${fav ? "Remove from" : "Add to"} favorites" aria-label="Favorite ${rec.word}">${fav ? "♥" : "♡"}</button>
-          ${wordTitleHtml(rec, `unit-word c-${m.cls}`)}<span class="unit-kind c-${m.cls}">(${m.display})</span>${usedMark(rec)}${questMarks(rec)}
+          ${wordTitleHtml(rec, `unit-word c-${m.cls}`)}<span class="unit-kind c-${m.cls}">(${m.display})</span>${usedMark(rec)}${questFlagsHtml(rec)}
         </div>
         ${previewHtml}
+        ${boostsHtml(rec)}
       </div>
       <div class="unit-right">
         <div class="actions">
@@ -1822,7 +1877,7 @@ function unitHtml(rec, stat) {
 
 function comboHtml(combo, key) {
   const open = state.openCombos.has(key);
-  const words = combo.map((r, i) => `${i ? '<span class="plus">+</span>' : ""}<span class="combo-word">${wordTitleHtml(r, `w c-${r.meta.cls}`)}<span class="k c-${r.meta.cls}">(${r.meta.display})</span>${usedMark(r)}${questMarks(r)}</span>`).join("");
+  const words = combo.map((r, i) => `${i ? '<span class="plus">+</span>' : ""}<span class="combo-word">${wordTitleHtml(r, `w c-${r.meta.cls}`)}<span class="k c-${r.meta.cls}">(${r.meta.display})</span>${usedMark(r)}${questFlagsHtml(r)}</span>`).join("");
   const total = combo.reduce((s, r) => s + r.wordValue, 0);
   const details = open
     ? `<div class="combo-details">${combo.map((r) => `<div class="combo-unit k-${r.meta.cls}" data-word="${r.word}">${unitHeaderHtml(r, { chevron: false })}${detailsHtml(r)}</div>`).join("")}</div>`
@@ -2133,7 +2188,6 @@ function resetAll() {
   state.groupByLength = state.includeTwo = state.clever = false;
   state.favoritesOnly = state.usedOnly = state.hideUsed = false;
   state.statFilters.clear();
-  state.questFilters.clear();
   $("sel-length-min").value = $("sel-length-max").value = "ALL";
   fillLengthOptions();
   syncControls();
@@ -2579,9 +2633,275 @@ function bindFileInputs() {
 }
 
 // ---------------------------------------------------------------------------
+// Quest slots UI
+// ---------------------------------------------------------------------------
+function kindOptions(ids, cur) {
+  const word = ids.filter((k) => !QUEST_KINDS[k].board);
+  const brd = ids.filter((k) => QUEST_KINDS[k].board);
+  const opt = (k) => `<option value="${k}"${k === cur ? " selected" : ""}>${escapeHtml(QUEST_KINDS[k].label)}</option>`;
+  return `<option value="">No quest</option>
+    <optgroup label="Word quests">${word.map(opt).join("")}</optgroup>
+    <optgroup label="Board quests (tracked in game)">${brd.map(opt).join("")}</optgroup>`;
+}
+
+function questSlotHtml(i) {
+  const q = state.quests[i];
+  const def = QUEST_KINDS[q.kind];
+  const ids = i === 0 ? MAJOR_KIND_IDS : MINOR_KIND_IDS;
+  const extra = [];
+  if (def && def.pool) {
+    extra.push(`<div class="col"><label class="field-lbl" for="q-letter-${i}">Letter</label>
+      <select id="q-letter-${i}" class="text-input select" data-q="letter">
+        <option value="">Pick the letter…</option>
+        ${def.pool.split("").map((ch) => `<option value="${ch}"${ch === q.letter ? " selected" : ""}>${ch}</option>`).join("")}
+      </select></div>`);
+  }
+  if (q.kind === "SpecificWord") {
+    extra.push(`<div class="col"><label class="field-lbl" for="q-goal-${i}">Word</label>
+      <select id="q-goal-${i}" class="text-input select" data-q="goal">
+        <option value="">Any of the 24 goal words</option>
+        ${QUEST_GOAL_WORDS.map((w) => `<option value="${w}"${w === q.goal ? " selected" : ""}>${w.toUpperCase()}</option>`).join("")}
+      </select></div>`);
+  }
+  if (q.kind === "DefinitionWord") {
+    extra.push(`<div class="col"><label class="field-lbl" for="q-def-${i}">Definition (optional)</label>
+      <div class="row nowrap gap-sm">
+        <input id="q-def-${i}" class="text-input grow" data-q="defQuery" placeholder="Type or paste the definition…" spellcheck="false" value="${escapeHtml(q.defQuery)}">
+        <select class="text-input select q-len" data-q="defLen" title="Word length shown in the quest">
+          <option value=""${q.defLen ? "" : " selected"}>4–5</option>
+          <option value="4"${q.defLen === "4" ? " selected" : ""}>4</option>
+          <option value="5"${q.defLen === "5" ? " selected" : ""}>5</option>
+        </select>
+      </div>
+      <div class="q-hits" id="q-hits-${i}"></div></div>`);
+  }
+  const done = i === 0 && q.done;
+  const doneBtn = i === 0 && def ? (done
+    ? `<span class="q-complete">✓ COMPLETE</span><button type="button" class="mini undo-btn" data-q-action="undo" title="Mark the major quest as not finished">UNDO</button>`
+    : `<button type="button" class="mini done-btn" data-q-action="done" title="Mark the major quest as finished">✓ DONE</button>`) : "";
+  if (done) extra.push(rewardHtml(q));
+  return `<div class="qslot qs-${i}${def ? "" : " empty"}${done ? " done" : ""}" data-slot="${i}">
+    <div class="qslot-head"><span class="qtag qt-${i}">${SLOT_NAMES[i]}</span><span class="q-count small bold muted" id="q-count-${i}"></span>${doneBtn}</div>
+    <select class="text-input select" data-q="kind" aria-label="${SLOT_NAMES[i]}">${kindOptions(ids, q.kind)}</select>
+    ${def && def.title(q) !== def.label ? `<div class="q-title">${escapeHtml(def.title(q))}</div>` : ""}
+    ${extra.join("")}
+    ${def ? `<div class="tiny muted">${escapeHtml(def.desc)}${def.board ? " Not decided by words, so no words are flagged." : ""}</div>` : ""}
+  </div>`;
+}
+
+const SCOPE_TEXT = { T: "all towers", H: "all harvesters", B: "all buildings" };
+function rewardHtml(q) {
+  if (q.reward) {
+    return `<div class="reward-done tiny bold">Reward: ${q.reward === "mod" ? "third mod slot on one building" : "global upgrade added (listed above)"}
+      <button type="button" class="linkish" data-q-action="reward-reset">change</button></div>`;
+  }
+  const first = GLOBAL_BUFFS[0];
+  return `<div class="reward-box">
+    <div class="bold small">Which reward did you take?</div>
+    <div class="tiny muted">Pick the global upgrade card you took. It's added to every matching word below.</div>
+    <select class="text-input select" id="boost-type" aria-label="Global upgrade">
+      ${GLOBAL_BUFFS.map(([k, , v, sc]) => `<option value="${k}">${escapeHtml(boostText(k, v))} (${SCOPE_TEXT[sc]})</option>`).join("")}
+    </select>
+    <div class="row nowrap gap-sm">
+      <input class="text-input boost-val" id="boost-val" type="number" step="0.25" min="0" value="${first[2]}" title="Value shown on the card" aria-label="Upgrade value">
+      <button type="button" class="mini" data-q-action="add-boost">ADD UPGRADE</button>
+    </div>
+    <button type="button" class="mini ghost self-start" data-q-action="mod-slot">TOOK THE 3RD MOD SLOT INSTEAD</button>
+  </div>`;
+}
+
+function renderQuestSummary() {
+  const el = $("quest-summary");
+  const parts = state.quests.map((q, i) => {
+    const def = QUEST_KINDS[q.kind];
+    if (!def) return "";
+    return `<span class="qsum"><span class="qflag qt-${i}">${SLOT_TAGS[i]}</span> ${escapeHtml(def.title(q))}${i === 0 && q.done ? " ✓" : ""}</span>`;
+  }).filter(Boolean);
+  el.hidden = !state.questCollapsed || !parts.length;
+  el.innerHTML = parts.join("");
+}
+
+function renderBoosts() {
+  const el = $("quest-boosts");
+  el.hidden = !state.boosts.length;
+  el.innerHTML = `<span class="field-lbl">Global upgrades</span>` + state.boosts.map((b, idx) =>
+    `<span class="boost-chip">${escapeHtml(boostText(b.key, b.value))}<button type="button" data-boost-remove="${idx}" title="Remove" aria-label="Remove ${escapeHtml(boostText(b.key, b.value))}">✕</button></span>`).join("");
+}
+
+function renderQuests() {
+  const el = $("quest-slots");
+  el.className = "quest-slots n3";
+  el.innerHTML = [0, 1, 2].map(questSlotHtml).join("");
+  el.hidden = state.questCollapsed;
+  const cb = $("btn-quest-collapse");
+  cb.textContent = state.questCollapsed ? "▸" : "▾";
+  cb.setAttribute("aria-expanded", String(!state.questCollapsed));
+  cb.title = state.questCollapsed ? "Show quests" : "Hide quests";
+  renderQuestSummary();
+  renderBoosts();
+  setToggle($("btn-quest-only"), state.questOnly);
+  state.quests.forEach((q, i) => { if (q.kind === "DefinitionWord") updateMysteryHits(i, false); });
+  renderQuestCounts();
+}
+
+function renderQuestCounts() {
+  state.quests.forEach((q, i) => {
+    const el = $(`q-count-${i}`);
+    if (!el) return;
+    const def = QUEST_KINDS[q.kind];
+    const n = state.questCounts[i];
+    el.textContent = def && !def.board && n !== null ? `${fmtInt(n)} ${n === 1 ? "word" : "words"}` : "";
+  });
+}
+
+// Recompute the definition-search hits for a mystery slot and redraw its list.
+async function updateMysteryHits(i, rerun = true) {
+  const q = state.quests[i];
+  const box = $(`q-hits-${i}`);
+  const query = (q.defQuery || "").trim();
+  if (q.kind !== "DefinitionWord" || !query) {
+    state.mysteryHits[i] = null;
+    if (box) box.innerHTML = q.pick ? pickedHtml(q) : "";
+    if (rerun) runSearch(true);
+    return;
+  }
+  if (!MYSTERY_DEFS) {
+    if (box) box.innerHTML = `<span class="tiny muted">Loading definitions…</span>`;
+    rerun = true;
+    try { await loadMysteryDefs(); } catch (e) {
+      if (box) box.innerHTML = `<span class="tiny neg">Could not load definitions (${escapeHtml(e.message)}).</span>`;
+      return;
+    }
+    if ((state.quests[i].defQuery || "").trim() !== query) return; // superseded
+  }
+  const res = searchDefinitions(query, q.defLen);
+  state.mysteryHits[i] = new Set(res.map((r) => r[0]));
+  if (box) box.innerHTML = hitsHtml(q, res);
+  if (rerun) runSearch(true);
+}
+
+function pickedHtml(q) {
+  const def = MYSTERY_DEFS && MYSTERY_DEFS[q.pick];
+  return `<button type="button" class="qhit on" data-q-pick="${q.pick}" title="Click to unlock"><b>${q.pick.toUpperCase()}</b>${def ? ` <span class="muted">${escapeHtml(def)}</span>` : ""}</button>`;
+}
+
+function hitsHtml(q, res) {
+  if (q.pick) return pickedHtml(q);
+  if (!res.length) return `<span class="tiny muted">No definition matches. Try fewer or different words.</span>`;
+  const partial = res[0][2] < 1;
+  const shown = res.slice(0, 8);
+  const can = state.baseWords || new Set();
+  return `<div class="tiny muted">${partial ? "No exact match; closest:" : `${fmtInt(res.length)} ${res.length === 1 ? "match" : "matches"}`}${res.length > shown.length ? ` (showing ${shown.length})` : ""}. Click one to lock it in.</div>
+    ${shown.map(([w, d]) => `<button type="button" class="qhit" data-q-pick="${w}"><b>${w.toUpperCase()}</b>${can.has(w) ? ` <span class="pos">✓ makeable</span>` : ""} <span class="muted">${escapeHtml(d.length > 110 ? d.slice(0, 107) + "…" : d)}</span></button>`).join("")}`;
+}
+
+let defSearchTimer = 0;
+function bindQuestEvents() {
+  const root = $("quest-slots");
+  root.addEventListener("change", (e) => {
+    const field = e.target.dataset.q;
+    const slotEl = e.target.closest("[data-slot]");
+    if (!field || !slotEl) return;
+    const i = +slotEl.dataset.slot;
+    const q = state.quests[i];
+    if (field === "kind") {
+      state.quests[i] = { ...emptyQuest(), kind: e.target.value };
+      state.mysteryHits[i] = null;
+    } else if (field !== "defQuery") {
+      q[field] = e.target.value;
+      if (field === "defLen") q.pick = "";
+    }
+    saveQuests();
+    if (field === "defLen") { updateMysteryHits(i); return; }
+    if (field !== "defQuery") { renderQuests(); runSearch(true); }
+  });
+  root.addEventListener("input", (e) => {
+    if (e.target.dataset.q !== "defQuery") return;
+    const i = +e.target.closest("[data-slot]").dataset.slot;
+    state.quests[i].defQuery = e.target.value;
+    state.quests[i].pick = "";
+    saveQuests();
+    clearTimeout(defSearchTimer);
+    defSearchTimer = setTimeout(() => updateMysteryHits(i), 200);
+  });
+  root.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.dataset.q === "defQuery") e.preventDefault();
+  });
+  root.addEventListener("click", (e) => {
+    const slotEl = e.target.closest("[data-slot]");
+    if (!slotEl) return;
+    const i = +slotEl.dataset.slot;
+    const pick = e.target.closest("[data-q-pick]");
+    if (pick) {
+      const q = state.quests[i];
+      q.pick = q.pick === pick.dataset.qPick ? "" : pick.dataset.qPick;
+      saveQuests();
+      updateMysteryHits(i);
+      return;
+    }
+    const act = e.target.closest("[data-q-action]");
+    if (!act) return;
+    const q0 = state.quests[0];
+    switch (act.dataset.qAction) {
+      case "done": q0.done = true; q0.reward = ""; break;
+      case "undo": q0.done = false; q0.reward = ""; break;
+      case "mod-slot": q0.reward = "mod"; break;
+      case "reward-reset": q0.reward = ""; break;
+      case "add-boost": {
+        const key = $("boost-type").value;
+        const value = parseFloat($("boost-val").value);
+        if (!GLOBAL_BUFF_BY_KEY[key] || !(value > 0)) { toast("Enter the upgrade's value from the card.", "err"); return; }
+        state.boosts.push({ key, value });
+        saveBoosts();
+        q0.reward = "global";
+        toast(`Added ${boostText(key, value)}`, "ok");
+        break;
+      }
+      default: return;
+    }
+    saveQuests();
+    renderQuests();
+    runSearch(false);
+  });
+  root.addEventListener("change", (e) => {
+    if (e.target.id !== "boost-type") return;
+    const b = GLOBAL_BUFF_BY_KEY[e.target.value];
+    if (b) $("boost-val").value = b[2];
+  });
+  $("quest-boosts").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-boost-remove]");
+    if (!btn) return;
+    state.boosts.splice(+btn.dataset.boostRemove, 1);
+    saveBoosts();
+    renderBoosts();
+    runSearch(false);
+  });
+  $("btn-quest-collapse").addEventListener("click", () => {
+    state.questCollapsed = !state.questCollapsed;
+    savePrefs();
+    renderQuests();
+  });
+  $("btn-quest-only").addEventListener("click", () => {
+    state.questOnly = !state.questOnly;
+    savePrefs();
+    setToggle($("btn-quest-only"), state.questOnly);
+    runSearch(true);
+  });
+  $("btn-quest-reset").addEventListener("click", () => {
+    state.quests = [emptyQuest(), emptyQuest(), emptyQuest()];
+    state.mysteryHits = [null, null, null];
+    saveQuests();
+    renderQuests();
+    runSearch(true);
+  });
+  $("btn-quests").addEventListener("click", () => $("dlg-quests").showModal());
+}
+
+// ---------------------------------------------------------------------------
 // Event wiring
 // ---------------------------------------------------------------------------
 function bindEvents() {
+  bindQuestEvents();
   $("search-form").addEventListener("submit", (e) => { e.preventDefault(); applyForm(); });
   $("btn-reset").addEventListener("click", resetAll);
 
@@ -2708,10 +3028,7 @@ function bindEvents() {
 async function boot() {
   fillResourceOptions();
   fillLengthOptions();
-  $("quests-section").hidden = $("help-quests").hidden = !QUESTS_ENABLED;
-  if (QUESTS_ENABLED) renderQuestSlots();
   bindEvents();
-  bindQuestEvents();
   syncControls();
   try {
     const [wordsRes, blRes, upgRes] = await Promise.all([
@@ -2741,8 +3058,10 @@ async function boot() {
     return;
   }
   fillLengthOptions();
+  renderQuests();
   $("loading").hidden = true;
   $("controls").hidden = false;
+  $("quest-panel").hidden = false;
   $("results-panel").hidden = false;
   state.applied = formSnapshot();
   runSearch(true);
