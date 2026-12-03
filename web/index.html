@@ -124,8 +124,11 @@
             </div>
           </div>
           <div class="col">
-            <span class="field-lbl">Resource</span>
-            <div class="row gap-sm nowrap" id="effect-buttons" title="Show harvesters for any of the selected resources"></div>
+            <div class="row between nowrap">
+              <span class="field-lbl">Resource</span>
+              <button type="button" id="btn-effect-mode" class="mini res-mode" hidden></button>
+            </div>
+            <div class="row gap-sm nowrap" id="effect-buttons"></div>
           </div>
         </div>
         <div id="quests-section">
@@ -237,7 +240,7 @@
         <li><b>Sort by</b>: value, alphabetical, length or DPS. Value is the in-game word value (Scrabble points + 1.5 × length), or the chosen stat chips. DPS is an estimate based on Damage, Attack Speed and Crit, not an in-game stat.</li>
         <li><b>Stat chips</b> above the results filter to words that boost that stat, and sort by it. Pick several to rank by a combined score. DPS is an estimate, not an in-game stat.</li>
         <li><b>Upgrades</b>: set the letter upgrades you have unlocked (Silver, Gold, Diamond). Every word's stats then include them, and upgraded letters are highlighted.</li>
-        <li><b>Contains / Starts / Ends / Length / Resource</b> narrow the list further. <i>In order</i> means the letters must appear together in that order; <i>Exact amount</i> means exactly that many of each letter. Resource shows harvesters for any of the selected resources (pick one or more).</li>
+        <li><b>Contains / Starts / Ends / Length / Resource</b> narrow the list further. <i>In order</i> means the letters must appear together in that order; <i>Exact amount</i> means exactly that many of each letter. Resource shows harvesters for the selected resources. With two or more picked, the <i>ALL / ANY</i> switch chooses between harvesters that gather all of them (default) or any of them.</li>
         <li id="help-quests"><b>Active quests</b>: pick the Major quest and the two other quests on your level. Words that advance a quest get a ★ / Q2 / Q3 flag, the count shows next to Available letters, and the quest chips above the results show only those words (pick two to find words that advance both). Change or clear a slot when you complete a quest.</li>
         <li><b>Length</b> takes a range: e.g. <i>6 to Any</i> for 6+ letters, or <i>4 to 5</i>.</li>
         <li><b>Clever mode</b> lists combinations of words that use <i>every</i> available letter. Click a combination to see each word.</li>

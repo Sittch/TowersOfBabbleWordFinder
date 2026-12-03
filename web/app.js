@@ -1047,9 +1047,11 @@ const DB = {
     for (let i = 0; i < 26; i++) if (contCounts[i]) contIdx.push(i);
     const favs = q.favorites, used = q.usedWords;
     const effects = q.effect ? q.effect.split(",") : [];
+    let rec; // current record, for hasTag
+    const hasTag = (e) => rec.tags.has(e);
 
     const results = [];
-    for (const rec of this.units) {
+    for (rec of this.units) {
       if (!q.includeTwo && rec.length === 2) continue;
       if (q.favoritesOnly && !favs.has(rec.word)) continue;
       if (q.usedOnly && !used.has(rec.word)) continue;
@@ -1068,7 +1070,7 @@ const DB = {
         }
         if (needed > wildcards) continue;
       }
-      if (effects.length && (rec.kind !== "HARVESTER" || !effects.some((e) => rec.tags.has(e)))) continue;
+      if (effects.length && (rec.kind !== "HARVESTER" || !(q.effectAny ? effects.some(hasTag) : effects.every(hasTag)))) continue;
       const w = rec.word;
       if (starts && !w.startsWith(starts)) continue;
       if (ends && !w.endsWith(ends)) continue;
@@ -1254,6 +1256,7 @@ function savePrefs() {
   saveJson(STORE.prefs, {
     kinds: [...state.kinds], sortMode: state.sortMode, descending: state.descending,
     groupByLength: state.groupByLength, includeTwo: state.includeTwo, useBlacklist: DB.useBlacklist,
+    effectAny: state.effectAny,
   });
 }
 
@@ -1271,7 +1274,8 @@ const state = {
   kinds: new Set(Array.isArray(prefs.kinds) ? prefs.kinds : ["TOWER", "HARVESTER", "MOD"]),
   sortBy: "points",
   sortMode: SORT_MODES.includes(prefs.sortMode) ? prefs.sortMode : "value",
-  effects: new Set(), // selected resource filters (any of)
+  effects: new Set(), // selected resource filters
+  effectAny: prefs.effectAny === true, // false: harvesters must gather ALL selected resources
   descending: prefs.descending !== false,
   groupByLength: !!prefs.groupByLength,
   includeTwo: !!prefs.includeTwo,
@@ -1315,6 +1319,7 @@ function formSnapshot() {
     minLen,
     maxLen,
     effect: RESOURCE_FILTER_OPTIONS.map(([v]) => v).filter((v) => state.effects.has(v)).join(","),
+    effectAny: state.effectAny,
   };
 }
 
@@ -1979,6 +1984,11 @@ function syncControls() {
   document.querySelectorAll("#kind-buttons .kind").forEach((b) => setToggle(b, state.kinds.has(b.dataset.kind)));
   $("sel-sort").value = state.sortMode;
   document.querySelectorAll("#effect-buttons .res").forEach((b) => setToggle(b, state.effects.has(b.dataset.effect)));
+  const em = $("btn-effect-mode");
+  em.hidden = state.effects.size < 2;
+  em.textContent = state.effectAny ? "MATCH ANY" : "MATCH ALL";
+  em.title = state.effectAny ? "Showing harvesters that gather any selected resource. Click to require all of them."
+    : "Showing harvesters that gather every selected resource. Click to allow any of them.";
   $("sel-order").value = state.descending ? "desc" : "asc";
   setToggle($("btn-group"), state.groupByLength);
   setToggle($("btn-two"), state.includeTwo);
@@ -2558,6 +2568,11 @@ function bindEvents() {
     updatePending();
     runSearch(true);
   });
+  $("btn-effect-mode").addEventListener("click", () => {
+    state.effectAny = !state.effectAny;
+    state.applied.effectAny = state.effectAny;
+    syncControls(); savePrefs(); updatePending(); runSearch(true);
+  });
   $("effect-buttons").addEventListener("click", (e) => {
     const b = e.target.closest("[data-effect]");
     if (!b) return;
@@ -2565,6 +2580,7 @@ function bindEvents() {
     if (state.effects.has(v)) state.effects.delete(v); else state.effects.add(v);
     syncControls();
     state.applied.effect = formSnapshot().effect;
+    state.applied.effectAny = state.effectAny;
     updatePending();
     runSearch(true);
   });
