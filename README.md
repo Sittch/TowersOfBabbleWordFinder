@@ -1,18 +1,18 @@
-# Towers of Babble Word Finder (web)
+# Towers of Babble Word Finder
 
-**Use it here: https://sittch.github.io/TowersOfBabbleWordFinder/**
+## ▶ [Open the word finder](https://sittch.github.io/TowersOfBabbleWordFinder/)
 
-A browser version of [Levi's Towers of Babble Word Finder](https://github.com/Mootzfeldt/TowersOfBabbleWordFinder). The original desktop app, its design and its word data extraction are Levi's work. The game, [Towers of Babble](https://store.steampowered.com/app/4984400/Towers_of_Babble/), and all its data belong to [Everybody House Games](https://everybodyhousegames.com/). This is a fan-made tool and isn't affiliated with them.
+**https://sittch.github.io/TowersOfBabbleWordFinder/**
 
-## Differences from Levi's app
+A word finder for [Towers of Babble](https://store.steampowered.com/app/4984400/Towers_of_Babble/) that runs in your browser, with nothing to install. Enter your letters to see every word you can make with the game's own dictionary, along with each word's tower, harvester or modifier stats.
 
-### Only in the web version
-- Runs in the browser, with nothing to install
-- `?` and `*` wildcards in Starts, Ends and Contains
-- Length range (min and max)
-- Multi-select resource filter with MATCH ALL / MATCH ANY
-- Sort by Length or DPS
-- Quest tracking: quest slots, quest word tags and counts, mystery word search, and major quest rewards
+- Search by available letters, starting and ending letters, and letters the word contains, with `?` and `*` wildcards
+- Filter by length, stats, effects and resources, and sort by any stat, length or DPS
+- Clever mode for finding word combinations
+- Letter upgrades and semantic bonuses
+- Quest tracking, with the words that count towards each quest tagged
+- Favorites and used words, saved in your browser
 
-### Only in Levi's app
-- Link the game folder to load the word data straight from the game files, so it stays current when the game updates
+---
+
+This is a browser version of the original desktop app by [Mootzfeldt](https://github.com/Mootzfeldt/TowersOfBabbleWordFinder), whose design and word data extraction it's built on. Towers of Babble and all its data belong to [Everybody House Games](https://everybodyhousegames.com/). This is a fan-made tool and isn't affiliated with them.
