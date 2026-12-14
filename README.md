@@ -13,6 +13,14 @@ A word finder for [Towers of Babble](https://store.steampowered.com/app/4984400/
 - Quest tracking, with the words that count towards each quest tagged
 - Favorites and used words, saved in your browser
 
+## Differences from Mootzfeldt's app
+
+### Only in the web version
+- Runs in the browser, with nothing to install
+
+### Only in Mootzfeldt's app
+- Link the game folder to load the word data straight from the game files, so it stays current when the game updates
+
 ---
 
 This is a browser version of the original desktop app by [Mootzfeldt](https://github.com/Mootzfeldt/TowersOfBabbleWordFinder), whose design and word data extraction it's built on. Towers of Babble and all its data belong to [Everybody House Games](https://everybodyhousegames.com/). This is a fan-made tool and isn't affiliated with them.
