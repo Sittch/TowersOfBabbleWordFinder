@@ -46,7 +46,13 @@
           <span class="field-lbl">Quests</span>
           <button type="button" id="btn-quests" class="q-help" title="All quests and their targets" aria-label="All quests and their targets">?</button>
         </div>
-        <button type="button" id="btn-quest-only" class="pill toggle small-pill" title="Only list words that count toward an active quest">QUEST WORDS ONLY</button>
+        <div id="quest-filter" class="row gap-sm wrap" role="group" aria-label="Only show words for these quests" hidden>
+          <span class="field-lbl">Only show</span>
+          <button type="button" class="pill toggle small-pill qf qf-0" data-qf="0">MAJOR</button>
+          <button type="button" class="pill toggle small-pill qf qf-1" data-qf="1">MINOR 1</button>
+          <button type="button" class="pill toggle small-pill qf qf-2" data-qf="2">MINOR 2</button>
+          <button type="button" id="btn-qf-mode" class="mini res-mode" hidden>ANY</button>
+        </div>
       </div>
       <div id="quest-summary" class="quest-summary" hidden></div>
       <div id="quest-boosts" class="quest-boosts" hidden></div>
@@ -274,7 +280,7 @@
       <details class="help-sec"><summary>Levels and quests</summary><dl>
         <dt>Level select</dt><dd>Search every level by word, difficulty, stats, word shape, quest, faction or map type, and by restrictions it must have or must not have. Selecting one hides the words it blocks, applies any changed base stats and fills in its quests.</dd>
         <dt>Show blocked</dt><dd>Lists the words the level blocks too, with a tag on each. Press it again to hide them. Limits on your tiles, such as one vowel per wave, only filter while no letters are entered.</dd>
-        <dt>Quests</dt><dd>Level select fills these in, or choose them yourself. <b>✓ DONE</b> adds the reward and, on a selected level, brings up the next minor quest. <b>QUEST WORDS ONLY</b> hides everything else.</dd>
+        <dt>Quests</dt><dd>Level select fills these in, or choose them yourself. <b>✓ DONE</b> adds the reward and, on a selected level, brings up the next minor quest. <b>Only show</b> keeps just the words for the quests you pick. With two or more, switch between <i>ANY</i> and <i>ALL</i>.</dd>
         <dt>Mystery word</dt><dd>Type part of the definition the game shows, then click the matching word.</dd>
         <dt>Words made</dt><dd>Words from this level only. It never includes words from your game save.</dd>
         <dt>New level</dt><dd>Clears your letters, filters, words made, quests and upgrades. Talents, favorites and used-word checks stay.</dd>
@@ -428,55 +434,11 @@
         <h2>Quests</h2>
         <button class="icon-btn" value="close" aria-label="Close">✕</button>
       </div>
-      <p class="small muted">Read from the game files. Each level has a major quest and minor quests, which reward a stat bonus. Below difficulty 4, major quest targets are scaled down (the triple-class quest is not). Every quest can be set in a slot; word quests flag matching words, and board quests are shown as a reminder.</p>
-
-      <h3>Major quests</h3>
-      <table class="quest-table">
-        <thead><tr><th>Quest</th><th>Goal</th><th class="num">Target</th><th>Finder</th></tr></thead>
-        <tbody>
-          <tr><td>USE {N} {X}s, rare</td><td>Use one letter from Q X J Z in completed words</td><td class="num">3</td><td class="yes">Flags words with the letter</td></tr>
-          <tr><td>USE {N} {X}s, high</td><td>Use one letter from F H V W Y K</td><td class="num">5</td><td class="yes">Flags words with the letter</td></tr>
-          <tr><td>USE {N} {X}s, mid</td><td>Use one letter from D G B C M P</td><td class="num">7</td><td class="yes">Flags words with the letter</td></tr>
-          <tr><td>USE {N} {X}s, common</td><td>Use one letter from A E I O U L N S T R (vowels only when 1-point consonants are banned)</td><td class="num">12</td><td class="yes">Flags words with the letter</td></tr>
-          <tr><td>WORDS OF 7+ LETTERS</td><td>Make words of 7 or more letters</td><td class="num">5</td><td class="yes">Flags words</td></tr>
-          <tr><td>WORDS OF 8+ LETTERS</td><td>Make words of 8 or more letters</td><td class="num">3</td><td class="yes">Flags words</td></tr>
-          <tr><td>THREE-LETTER WORDS</td><td>Words of exactly 3 letters</td><td class="num">15</td><td class="yes">Flags words</td></tr>
-          <tr><td>FOUR-LETTER WORDS</td><td>Words of exactly 4 letters</td><td class="num">12</td><td class="yes">Flags words</td></tr>
-          <tr><td>FIVE-LETTER WORDS</td><td>Words of exactly 5 letters</td><td class="num">10</td><td class="yes">Flags words</td></tr>
-          <tr><td>SIX-LETTER WORDS</td><td>Words of exactly 6 letters</td><td class="num">7</td><td class="yes">Flags words</td></tr>
-          <tr><td>SEVEN-LETTER WORDS</td><td>Words of exactly 7 letters</td><td class="num">4</td><td class="yes">Flags words</td></tr>
-          <tr><td>A {N}+ LETTER WORD</td><td>Make a word of 12 or more letters</td><td class="num">1</td><td class="yes">Flags words</td></tr>
-          <tr><td>CURSED WORDS</td><td>Make cursed words</td><td class="num">6</td><td class="yes">Flags words</td></tr>
-          <tr><td>RACK CLEARS</td><td>Use every letter on your rack</td><td class="num">5</td><td class="yes">Flags words using all your letters</td></tr>
-          <tr><td>AN {N}+ LETTER META WORD</td><td>Spell a meta word of 8+ letters with your buildings</td><td class="num">1</td><td class="no">Board quest</td></tr>
-          <tr><td>BUILDINGS DESTROYED</td><td>Have buildings destroyed by the enemy (deleting doesn't count)</td><td class="num">13</td><td class="no">Board quest</td></tr>
-          <tr><td>MINE OUT {N} NODES</td><td>Mine resource nodes down to 0</td><td class="num">3</td><td class="no">Board quest</td></tr>
-          <tr><td>HOLD {N} WOOD</td><td>Have this much wood at one time</td><td class="num">1,250</td><td class="no">Board quest</td></tr>
-          <tr><td>HOLD {N} ORE</td><td>Have this much ore at one time</td><td class="num">1,250</td><td class="no">Board quest</td></tr>
-          <tr><td>HOLD {N} CRYSTAL</td><td>Have this much crystal at one time</td><td class="num">1,000</td><td class="no">Board quest</td></tr>
-          <tr><td>TRIPLE-CLASS BUILDING</td><td>Control a building with 3+ secret classes</td><td class="num">1</td><td class="yes">Flags words that reach 3</td></tr>
-        </tbody>
-      </table>
-
-      <h3>Minor quests</h3>
-      <table class="quest-table">
-        <thead><tr><th>Quest</th><th>Goal</th><th class="num">Target</th><th>Finder</th></tr></thead>
-        <tbody>
-          <tr><td>AN 8+ LETTER WORD</td><td>Make a word with 8 or more letters</td><td class="num">1</td><td class="yes">Flags words</td></tr>
-          <tr><td>2 TRIPLE-LETTER WORDS</td><td>Words with the same letter 3+ times</td><td class="num">2</td><td class="yes">Flags words</td></tr>
-          <tr><td>A QUADRUPLE LETTER</td><td>A word with the same letter 4+ times</td><td class="num">1</td><td class="yes">Flags words</td></tr>
-          <tr><td>2 DOUBLE-PAIR WORDS</td><td>Words with two different letters twice each</td><td class="num">2</td><td class="yes">Flags words</td></tr>
-          <tr><td>A 14+ POINT WORD</td><td>Tile points across the word total 14+</td><td class="num">1</td><td class="yes">Flags words</td></tr>
-          <tr><td>Y AS THE ONLY VOWEL</td><td>No A/E/I/O/U, and uses a Y</td><td class="num">1</td><td class="yes">Flags words</td></tr>
-          <tr><td>A VOWEL-HEAVY WORD</td><td>6+ letters with at most two consonants (Y counts as a vowel)</td><td class="num">1</td><td class="yes">Flags words</td></tr>
-          <tr><td>3 BOOKENDED WORDS</td><td>Words that begin and end with the same letter</td><td class="num">3</td><td class="yes">Flags words</td></tr>
-          <tr><td>2 PALINDROMES</td><td>Words that read the same backwards</td><td class="num">2</td><td class="yes">Flags words</td></tr>
-          <tr><td>MAKE '…'</td><td>Make one given 8-letter word (24 possible)</td><td class="num">1</td><td class="yes">Flags the word</td></tr>
-          <tr><td>MYSTERY WORD</td><td>Make the 4–5 letter word that matches the definition shown</td><td class="num">1</td><td class="yes">Definition search</td></tr>
-          <tr><td>FULLY MODDED</td><td>Control 4 buildings that each hold 2 modifiers</td><td class="num">4</td><td class="no">Board quest</td></tr>
-          <tr><td>3 OF A KIND</td><td>Control 3 copies of the same tower or harvester</td><td class="num">3</td><td class="no">Board quest</td></tr>
-        </tbody>
-      </table>
+      <p class="small muted">The number is how many you need. Quests you have now are marked, and words that count for them are tagged in the results.</p>
+      <div class="qg-head qg-major"><h3>Major quest</h3><span class="small">One per level. Reward: a global upgrade or a third mod slot. Easier levels need fewer.</span></div>
+      <div id="quest-guide-0" class="qg-groups"></div>
+      <div class="qg-head qg-minor"><h3>Minor quests</h3><span class="small">Two at a time. Reward: a boost to damage, HP, range or armor.</span></div>
+      <div id="quest-guide-1" class="qg-groups"></div>
       <div class="row end"><button class="pill pill-blue" value="close">CLOSE</button></div>
     </form>
   </dialog>

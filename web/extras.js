@@ -43,12 +43,12 @@ function saveRun() { try { localStorage.setItem(RUN_KEY, JSON.stringify(state.ru
 // ---------------------------------------------------------------------------
 const INFO_TOGGLES = [
   ["classes", "Secret classes"], ["semantic", "Semantic bonuses"], ["mystery", "Mystery word answers"],
-  ["preview", "Stats under each word"], ["value", "Word value"], ["difficulty", "Level difficulty"],
+  ["preview", "Stats under each word"], ["value", "Word value"],
   ["letters", "Letter upgrade breakdown"], ["curse_effects", "Possible curse effects"],
 ];
 function loadHidden() {
   const raw = readStore(HIDE_KEY);
-  return new Set(Array.isArray(raw) ? raw.filter((k) => typeof k === "string") : []);
+  return new Set(Array.isArray(raw) ? raw.filter((k) => typeof k === "string" && k !== "difficulty") : []);
 }
 const isHidden = (key) => state.hidden.has(key);
 const HIDE_LABELS = {

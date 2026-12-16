@@ -154,11 +154,6 @@ const formatCritSummary = (stat) => `${fmtNum(critChanceFromStat(stat) * 100, 0)
 const attacksPerSecondFrom = (speed) => Math.pow((speed > 0.01 ? speed : 0.01) / 2, 0.78);
 
 const computeWordValue = (scrabble, length) => scrabble + WORD_VALUE_LENGTH_WEIGHT * length;
-function computeWordDifficulty(value, kind, length, isCursed) {
-  if (isCursed || length < 3 || (kind !== "TOWER" && kind !== "HARVESTER")) return null;
-  for (const [cutoff, label] of DIFFICULTY_THRESHOLDS) if (value < cutoff) return label;
-  return DIFFICULTY_TOP_TIER;
-}
 
 function normalizeKind(raw) {
   const k = String(raw || "TOWER").toUpperCase();
@@ -521,7 +516,6 @@ class UnitRecord {
     this.wordValue = computeWordValue(sc, this.length);
 
     const isCursed = (this.isCursed = !!u.isCursed);
-    this.difficulty = computeWordDifficulty(this.wordValue, kind, this.length, isCursed);
     this.curseEffects = isCursed ? (u.curseEffects || []).map(String) : [];
     const specials = (this.specials = (u.specials || []).map((s) => [String(s.name ?? ""), Number(s.value ?? 0)]));
     const deltas = (this.deltas = (u.deltas || []).map((d) => [String(d.stat ?? ""), String(d.op ?? ""), Number(d.value ?? 0)]));
@@ -1488,7 +1482,7 @@ function savePrefs() {
     kinds: [...state.kinds], sortMode: state.sortMode, descending: state.descending,
     groupByLength: state.groupByLength, includeTwo: state.includeTwo, useBlacklist: DB.useBlacklist,
     effectAny: state.effectAny,
-    questOnly: state.questOnly, questCollapsed: state.questCollapsed, skipLevelWarning: state.skipLevelWarning,
+    questFilter: [...state.questFilter], questAll: state.questAll, questCollapsed: state.questCollapsed, skipLevelWarning: state.skipLevelWarning,
   });
 }
 
@@ -1539,7 +1533,8 @@ const state = {
   levelHidden: 0,
   questCollapsed: prefs.questCollapsed ?? window.innerWidth <= 640, // keeps the letters in reach on phones
   skipLevelWarning: prefs.skipLevelWarning === true,
-  questOnly: !!prefs.questOnly,
+  questFilter: new Set(Array.isArray(prefs.questFilter) ? prefs.questFilter.filter((i) => [0, 1, 2].includes(i)) : prefs.questOnly ? [0, 1, 2] : []), // quest slots to filter by
+  questAll: prefs.questAll === true, // with several picked: false = any of them, true = all of them
   mysteryHits: [null, null, null],
   questCounts: [null, null, null],
   baseWords: null,
@@ -1639,19 +1634,24 @@ function runSearch(reset = true) {
 
   base = applyLevelFilters(base, !hasRack);
 
-  // Quests: count words per active quest; QUEST WORDS ONLY keeps just those words.
+  // Quests: count words per active quest; the "Only show" buttons keep words for the picked quests.
   state.baseWords = new Set(base.map((r) => r.word));
   const activeQ = activeWordQuests();
   const qCounts = [null, null, null];
   for (const [i] of activeQ) qCounts[i] = 0;
-  const questHits = new Map();
+  const picked = activeQ.map(([i]) => i).filter((i) => state.questFilter.has(i));
+  const questHits = new Map(); // word -> how many of the picked quests it counts for
   if (activeQ.length) {
     for (const rec of base) {
       const hits = questMatches(rec, activeQ);
       for (const i of hits) qCounts[i]++;
-      if (hits.length) questHits.set(rec, hits.length);
+      const n = picked.length ? hits.filter((i) => picked.includes(i)).length : 0;
+      if (n) questHits.set(rec, n);
     }
-    if (state.questOnly) base = base.filter((r) => questHits.has(r));
+    if (picked.length) {
+      const need = state.questAll ? picked.length : 1;
+      base = base.filter((r) => questHits.get(r) >= need);
+    }
   }
   state.questCounts = qCounts;
 
@@ -1677,7 +1677,7 @@ function runSearch(reset = true) {
       sortResults(matches, baseSort, state.descending, state.groupByLength);
     }
     // Words that count for more quests first (stable, so the chosen sort holds within each tier).
-    if (state.questOnly && activeQ.length > 1 && !state.groupByLength) matches.sort((a, b) => questHits.get(b) - questHits.get(a));
+    if (picked.length > 1 && !state.questAll && !state.groupByLength) matches.sort((a, b) => questHits.get(b) - questHits.get(a));
   }
   state.matches = matches;
 
@@ -1991,18 +1991,13 @@ const lineHtml = (val, label, extra = "") => (labelHidden(label) ? "" : `<div cl
 const gridHtml = (items) => `<div class="stat-grid">${items.filter(([l]) => !labelHidden(l)).map(([l, v, t]) => `<div><span class="lbl">${l}:</span> <span class="${t}">${escapeHtml(v)}</span></div>`).join("")}</div>`;
 const sepHtml = (label) => `<hr><span class="field-lbl">${label}</span>`;
 
-function difficultyHtml(rec) {
-  if (!rec.difficulty || isHidden("difficulty")) return "";
-  return `<div class="difficulty"><span class="muted">Difficulty:</span> <b style="color:${DIFFICULTY_COLORS[rec.difficulty] || "#111"}">${rec.difficulty}</b></div>`;
-}
-
 function detailsHtml(rec) {
   const h = [];
   if (rec.kind === "TOWER") {
-    if (rec.specials.length || rec.difficulty) {
+    if (rec.specials.length) {
       const lines = rec.specials.map(([name, val]) =>
         lineHtml(`+${fmtNum(val, 2)}`, prettyName(name), name === "crit" ? `<span>(${formatCritSummary(val)})</span>` : "")).join("");
-      h.push(`<div class="detail-head"><div class="col">${lines}</div>${difficultyHtml(rec)}</div>`);
+      h.push(`<div class="col gap-xs">${lines}</div>`);
     }
     if (rec.isCursed && rec.curseEffects.length && !isHidden("curse_effects")) {
       h.push(sepHtml("Possible curse effects"));
@@ -2018,7 +2013,7 @@ function detailsHtml(rec) {
       ["Armor", fmtNum(rec.armor, 2), cmpTone(rec.armor, T.armor)],
     ]));
   } else if (rec.kind === "HARVESTER") {
-    if (rec.harvestResources.length || rec.specials.length || rec.difficulty) {
+    if (rec.harvestResources.length || rec.specials.length) {
       const res = rec.harvestResources.length
         ? `<div class="row wrap" style="gap:16px;padding-bottom:4px">${rec.harvestResources.map((r) => {
           const [letter, fg, bg] = RESOURCE_COLORS[r] || ["?", "#111", "#ccc"];
@@ -2026,7 +2021,7 @@ function detailsHtml(rec) {
         }).join("")}</div>`
         : "";
       const lines = rec.specials.map(([name, val]) => lineHtml(`+${fmtNum(val, 2)}`, prettyName(name))).join("");
-      h.push(`<div class="detail-head"><div class="col">${res}${lines}</div>${difficultyHtml(rec)}</div>`);
+      h.push(`<div class="col gap-xs">${res}${lines}</div>`);
     }
     h.push(sepHtml("Harvester stats"));
     const arm = rec.armor ?? 0;
@@ -2850,6 +2845,48 @@ function rewardHtml(q) {
   </div>`;
 }
 
+// Quests pop-up. Each entry is a quest kind, with an example word where one helps.
+const QUEST_GUIDE = [
+  [0, "Use a letter", "The game picks one letter. Use it this many times.", [["UseLetterRare"], ["UseLetterHigh"], ["UseLetterMid"], ["UseLetterCommon"]]],
+  [0, "Make words of one length", "Make this many words.", [["WordsExactly3"], ["WordsExactly4"], ["WordsExactly5"], ["WordsExactly6"], ["WordsExactly7"], ["Words7Plus"], ["Words8Plus"], ["Word12Plus"]]],
+  [0, "Other word quests", "", [["CursedWordsMade"], ["RackClears"], ["ThreeClassBuildings"]]],
+  [0, "On the map", "Not about single words, so nothing is tagged.", [["HoldWood"], ["HoldOre"], ["HoldCrystal"], ["MineNodes"], ["BuildingsDestroyed"], ["MetaWord8Plus"]]],
+  [1, "Find a word that fits", "", [["Word8Plus", "elephant"], ["Word15Score", "quartz"], ["YOnlyVowel", "rhythm"], ["OneConsonant6", "sequoia"], ["QuadLetterWord", "senseless"], ["TripleLetterWords", "banana"], ["TwoPairWords", "balloon"], ["BeginEndSame", "treat"], ["Palindromes", "level"]]],
+  [1, "Make one given word", "", [["SpecificWord", "sandwich"], ["DefinitionWord"]]],
+  [1, "On the map", "Not about single words, so nothing is tagged.", [["AllBuildings2Mods"], ["ControlThreeSame"]]],
+];
+const QUEST_SHORT = {
+  UseLetterRare: "Rare", UseLetterHigh: "High", UseLetterMid: "Mid", UseLetterCommon: "Common",
+  WordsExactly3: "3 letters", WordsExactly4: "4 letters", WordsExactly5: "5 letters", WordsExactly6: "6 letters", WordsExactly7: "7 letters",
+  Words7Plus: "7+ letters", Words8Plus: "8+ letters", Word12Plus: "12+ letters",
+  CursedWordsMade: "Cursed words", RackClears: "Rack clears", ThreeClassBuildings: "Triple-class building",
+  HoldWood: "Hold wood", HoldOre: "Hold ore", HoldCrystal: "Hold crystal", MineNodes: "Mine out nodes", BuildingsDestroyed: "Buildings destroyed", MetaWord8Plus: "8+ letter meta word",
+  Word8Plus: "8+ letter word", Word15Score: "14+ point word", YOnlyVowel: "Y as the only vowel", OneConsonant6: "Vowel-heavy word", QuadLetterWord: "Quadruple letter",
+  TripleLetterWords: "Triple-letter words", TwoPairWords: "Double-pair words", BeginEndSame: "Bookended words", Palindromes: "Palindromes",
+  SpecificWord: "Make '…'", DefinitionWord: "Mystery word", AllBuildings2Mods: "Fully modded", ControlThreeSame: "3 of a kind",
+};
+const QUEST_HOW = {
+  RackClears: "Use every letter on your rack.", ThreeClassBuildings: "Control a building with 3+ secret classes.",
+  HoldWood: "Have this much at one time.", HoldOre: "Have this much at one time.", HoldCrystal: "Have this much at one time.",
+  Word15Score: "Tile points add up to 14 or more. Upgrades don't count.", SpecificWord: "One of 24 eight-letter words.", DefinitionWord: "Match the definition the game shows. 4 or 5 letters.",
+  YOnlyVowel: "Uses a Y and no A, E, I, O or U.", OneConsonant6: "6+ letters, at most two consonants. Y counts as a vowel.", TripleLetterWords: "The same letter 3 or more times.",
+  QuadLetterWord: "The same letter 4 or more times.", TwoPairWords: "Two different letters, twice each.", BeginEndSame: "Start and end with the same letter.", Palindromes: "Read the same backwards.",
+  Word8Plus: "Any word of 8 letters or more.", BuildingsDestroyed: "By the enemy. Deleting them doesn't count.", MineNodes: "Mine resource nodes down to 0.", MetaWord8Plus: "Spelled by your buildings.",
+};
+function renderQuestGuide() {
+  const slotOf = (kind) => state.quests.findIndex((q) => q.kind === kind);
+  const item = ([kind, example]) => {
+    const def = QUEST_KINDS[kind], slot = slotOf(kind), q = slot < 0 ? null : state.quests[slot];
+    const compact = /^Words?(Exactly|\d+Plus)/.test(kind) && def.major;
+    const how = def.pool ? `<span class="qg-tiles">${def.pool.split("").map((ch) => `<i>${ch}</i>`).join("")}</span>` : compact ? "" : `<span class="qg-how">${escapeHtml(QUEST_HOW[kind] || def.desc)}</span>`;
+    return `<li class="qg-item${slot < 0 ? "" : " mine"}"><b class="qg-n">${fmtInt((q && q.target) || def.target)}${def.target < 1000 ? "<small>×</small>" : ""}</b><span class="qg-text"><b>${escapeHtml(QUEST_SHORT[kind])}${slot < 0 ? "" : ` <span class="qflag qt-${slot}">${SLOT_TAGS[slot]}</span>`}${example ? ` <span class="qg-eg">${example.toUpperCase()}</span>` : ""}</b>${how}</span></li>`;
+  };
+  for (const major of [0, 1]) {
+    $(`quest-guide-${major}`).innerHTML = QUEST_GUIDE.filter((g) => g[0] === major).map(([, name, note, items]) =>
+      `<section class="qg-group"><h4>${name}</h4>${note ? `<p class="tiny muted">${note}</p>` : ""}<ul class="${/length/.test(name) ? "qg-list small-items" : "qg-list"}">${items.map(item).join("")}</ul></section>`).join("");
+  }
+}
+
 function renderQuestSummary() {
   const el = $("quest-summary");
   const parts = state.quests.map((q, i) => {
@@ -2872,12 +2909,28 @@ function renderQuests() {
   cb.title = state.questCollapsed ? "Show quests" : "Hide quests";
   renderQuestSummary();
   renderLevelPanel();
-  setToggle($("btn-quest-only"), state.questOnly);
   state.quests.forEach((q, i) => { if (q.kind === "DefinitionWord") updateMysteryHits(i, false); });
   renderQuestCounts();
 }
 
+/** The "Only show" buttons: one per quest whose words can be flagged. */
+function renderQuestFilter() {
+  const active = new Map(activeWordQuests().map(([i, q, def]) => [i, questTitle(def, q)]));
+  for (const b of document.querySelectorAll("#quest-filter [data-qf]")) {
+    const i = +b.dataset.qf, title = active.get(i);
+    b.disabled = !title;
+    b.title = title ? `Only show words for: ${title}` : "No word quest is set here";
+    setToggle(b, !!title && state.questFilter.has(i));
+  }
+  const mode = $("btn-qf-mode");
+  mode.hidden = [...state.questFilter].filter((i) => active.has(i)).length < 2;
+  mode.textContent = state.questAll ? "ALL" : "ANY";
+  mode.title = state.questAll ? "Words that count for every picked quest. Click for any of them." : "Words that count for any picked quest. Click for words that count for all of them.";
+  $("quest-filter").hidden = !active.size;
+}
+
 function renderQuestCounts() {
+  renderQuestFilter();
   state.quests.forEach((q, i) => {
     const el = $(`q-count-${i}`);
     if (!el) return;
@@ -3027,15 +3080,20 @@ function bindQuestEvents() {
     savePrefs();
     renderQuests();
   });
-  $("btn-quest-only").addEventListener("click", () => {
-    state.questOnly = !state.questOnly;
+  $("quest-filter").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "btn-qf-mode") state.questAll = !state.questAll;
+    else {
+      const i = +b.dataset.qf;
+      if (state.questFilter.has(i)) state.questFilter.delete(i); else state.questFilter.add(i);
+    }
     savePrefs();
-    setToggle($("btn-quest-only"), state.questOnly);
     runSearch(true);
   });
   $("btn-quest-reset").addEventListener("click", () => startLevel(null));
   $("chk-nl-warn").addEventListener("change", (e) => { state.skipLevelWarning = !e.target.checked; savePrefs(); });
-  $("btn-quests").addEventListener("click", () => $("dlg-quests").showModal());
+  $("btn-quests").addEventListener("click", () => { renderQuestGuide(); $("dlg-quests").showModal(); });
 }
 
 // ---------------------------------------------------------------------------
