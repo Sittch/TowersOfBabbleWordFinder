@@ -510,7 +510,11 @@ function parseLevels(buf) {
   const sideDesc = meta.descs.map((d) => /^Enemies (attack from|can spawn anywhere)/.test(d));
   const oneSide = meta.descs.length;
   const self = {
-    meta, words, n, tier, templates, counts, index: new Map(words.map((w, i) => [w, i])),
+    meta, words, n, tier, templates, counts,
+    /** Letters a restriction such as "must start with the letter '?'" comes with. */
+    letters: templates.map((t, i) => (t.includes("'?'") ? [...texts[i]].map((d) => /'(\w)'/.exec(d)[1]).sort() : [])),
+    letterOf: (id) => { const m = /'(\w)'/.exec(meta.descs[id] || ""); return m ? m[1] : ""; },
+    index: new Map(words.map((w, i) => [w, i])),
     /** Restriction ids of level i (one-sided attacks have no text in the game, so they get their own id). */
     descIds(i) {
       const p = off[i], c = bytes[p], out = [];
@@ -554,9 +558,34 @@ function parseLevels(buf) {
 // Level Select dialog
 // ---------------------------------------------------------------------------
 const LV_PAGE = 40;
-const lv = { text: "", tiers: new Set(), faction: "", major: "", rules: [], sort: "easy", usedOnly: false, limit: LV_PAGE };
+const lv = { text: "", tiers: new Set(), faction: "", major: "", rules: [], sort: "easy", usedOnly: false, limit: LV_PAGE, shapes: new Set(), kinds: new Set(), stats: new Set(), cls: "" };
+// What levels ask of starting buildings, as filters on the level's own word.
+const LV_SHAPES = [
+  ["short", "6 LETTERS OR LESS", (w) => w.length <= 6],
+  ["ends", "SAME FIRST AND LAST LETTER", (w) => w[0] === w[w.length - 1]],
+  ["double", "SAME LETTER TWICE IN A ROW", (w) => /(.)\1/.test(w)],
+  ["unique", "NO REPEATED LETTERS", (w) => new Set(w).size === w.length],
+  ["vowel", "STARTS WITH A VOWEL", (w) => VOWELS.includes(w[0])],
+];
+let lvRecs = null; // level -> record with the word's own stats; rebuilt each time the dialog opens
+/** A word's stats before this level's upgrades, since none of those carry over to another level. */
+function plainRecord(r) {
+  if (!r || !(r.hasRun || r.hasLetterUpgrade)) return r;
+  const c = Object.assign(Object.create(Object.getPrototypeOf(r)), r);
+  SNAPSHOT_FIELDS.forEach((f, k) => { c[f] = r._snapshot[k]; });
+  return Object.assign(c, { classes: r.baseClasses, hasRun: false, hasLetterUpgrade: false, _preview: null, _snapshot: null });
+}
+function levelRecord(i) {
+  if (!lvRecs) lvRecs = new Map();
+  if (!lvRecs.has(i)) lvRecs.set(i, plainRecord(DB.byWord.get(LEVELS.words[i])) || null);
+  return lvRecs.get(i);
+}
+const hasStat = (r, key) => (key === "class" ? r.baseClasses.length > 0 && (!lv.cls || r.baseClasses.includes(lv.cls)) : (r.positiveMask & BIT[key]) !== 0);
+const levelStatFilters = () => STAT_FILTERS.filter(([k]) => !isHidden(k === "class" ? "classes" : k));
 
 async function openLevelSelect() {
+  lvRecs = null;
+  for (const k of [...lv.stats]) if (isHidden(k === "class" ? "classes" : k)) lv.stats.delete(k);
   $("dlg-level").showModal();
   if (!LEVELS) {
     $("lv-results").innerHTML = `<div class="row small muted"><div class="spinner tiny-spin"></div>Loading every level (about 2.5 MB, only once)…</div>`;
@@ -579,10 +608,24 @@ function renderLevelFilters() {
   $("lv-major").innerHTML = opt("", "Any major quest", lv.major) + LEVELS.meta.majors.map((k, i) => opt(String(i), QUEST_KINDS[k] ? QUEST_KINDS[k].label : k, lv.major)).join("");
   const groups = new Map();
   LEVELS.templates.forEach((t, i) => { if (LEVELS.counts[i]) { const g = restrictionGroup(t); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(i); } });
-  $("lv-rule").innerHTML = `<option value="">Add a restriction…</option>` + ["Words and letters", "Enemies and waves", "Towers and economy", "Starting loadout"].filter((g) => groups.has(g)).map((g) =>
+  const options = ["Words and letters", "Enemies and waves", "Towers and economy", "Starting loadout"].filter((g) => groups.has(g)).map((g) =>
     `<optgroup label="${g}">${groups.get(g).sort((a, b) => cmpStr(LEVELS.templates[a], LEVELS.templates[b])).map((i) => `<option value="${i}">${escapeHtml(LEVELS.templates[i])} (${fmtInt(LEVELS.counts[i])})</option>`).join("")}</optgroup>`).join("");
-  $("lv-rules").innerHTML = lv.rules.map(([id, want], i) =>
-    `<span class="rule-chip${want ? "" : " not"}"><button type="button" data-lv-flip="${i}" title="Click to switch between with and without">${want ? "WITH" : "WITHOUT"}</button>${escapeHtml(LEVELS.templates[id])}<button type="button" data-lv-drop="${i}" aria-label="Remove">✕</button></span>`).join("");
+  $("lv-rule").innerHTML = `<option value="">Must have restriction…</option>${options}`;
+  $("lv-not").innerHTML = `<option value="">Exclude restriction…</option>${options}`;
+  $("lv-rules").innerHTML = lv.rules.map(([id, want, letter], i) => {
+    const pick = `<select data-lv-letter="${i}" aria-label="Letter">${opt("", "any letter", letter)}${LEVELS.letters[id].map((l) => opt(l, l, letter)).join("")}</select>`;
+    const text = escapeHtml(LEVELS.templates[id]).split(escapeHtml("'?'")).join(pick);
+    return `<span class="rule-chip${want ? "" : " not"}"><button type="button" class="rule-mode" data-lv-flip="${i}" title="Switch between must have and exclude">${want ? "MUST HAVE" : "EXCLUDE"}</button><span>${text}</span><button type="button" data-lv-drop="${i}" aria-label="Remove">✕</button></span>`;
+  }).join("");
+  const chip = (attr, key, label, on, color) => `<button type="button" class="chip${on ? " on" : ""}" data-lv-${attr}="${key}" aria-pressed="${on}" style="background:${on ? color : lighten(color)}">${label}</button>`;
+  $("lv-shapes").innerHTML = [["TOWER", "TOWER", "#c94200"], ["HARVESTER", "HARVESTER", "#1e7d32"]].map(([k, l, c]) => chip("kind", k, l, lv.kinds.has(k), c)).join("")
+    + LV_SHAPES.map(([k, l]) => chip("shape", k, l, lv.shapes.has(k), "#37474f")).join("");
+  $("lv-stats").innerHTML = levelStatFilters().map(([k, l, c]) => chip("stat", k, l, lv.stats.has(k), c)).join("");
+  $("lv-stat-on").hidden = !lv.stats.size;
+  $("lv-stat-on").textContent = `${lv.stats.size} chosen`;
+  $("lv-class").hidden = !lv.stats.has("class");
+  $("lv-class").innerHTML = opt("", "Any secret class", lv.cls) + SECRET_CLASSES.map(([id, name]) => opt(id, name, lv.cls)).join("");
+  $("lv-sort").querySelector('[value="stats"]').hidden = !lv.stats.size;
   $("lv-sort").value = lv.sort;
   $("lv-used").hidden = !hasUsedWords();
   setToggle($("lv-used"), lv.usedOnly && hasUsedWords());
@@ -595,20 +638,33 @@ function searchLevels() {
     if (wild) { const re = new RegExp(`^${raw.replace(/\*+/g, ".*").replace(/\?/g, ".")}$`); test = (w) => re.test(w); }
     else test = (w) => w.includes(raw);
   }
-  const out = [], used = lv.usedOnly && hasUsedWords();
+  const out = [], used = lv.usedOnly && hasUsedWords(), stats = [...lv.stats], shapes = LV_SHAPES.filter(([k]) => lv.shapes.has(k));
   for (let i = 0; i < L.n; i++) {
     if (lv.tiers.size && !lv.tiers.has(L.tier[i])) continue;
     if (test && !test(L.words[i])) continue;
     if (used && !state.usedWords.has(L.words[i])) continue;
     if (lv.faction !== "" && L.faction(i) !== +lv.faction) continue;
     if (lv.major !== "" && !L.hasMajor(i, +lv.major)) continue;
+    if (shapes.some(([, , ok]) => !ok(L.words[i]))) continue;
+    if (lv.kinds.size || lv.stats.size) {
+      const r = levelRecord(i);
+      if (!r || (lv.kinds.size && !lv.kinds.has(r.kind)) || stats.some((k) => !hasStat(r, k))) continue;
+    }
     if (lv.rules.length) {
-      const have = new Set(L.descIds(i).map(L.templateOf));
-      if (lv.rules.some(([id, want]) => have.has(id) !== want)) continue;
+      const ids = L.descIds(i);
+      const has = ([id, , letter]) => ids.some((d) => L.templateOf(d) === id && (!letter || L.letterOf(d) === letter));
+      // The same restriction with several letters means any of those letters.
+      if (lv.rules.some((r) => (r[1] ? !lv.rules.some((o) => o[1] && o[0] === r[0] && has(o)) : has(r)))) continue;
     }
     out.push(i);
   }
-  if (lv.sort !== "alpha") {
+  if (lv.sort === "stats" && stats.length) {
+    // Each stat counts as a share of the best one found; a secret class counts per class.
+    const val = (i, k) => (k === "class" ? levelRecord(i).baseClasses.length : levelRecord(i).positiveChange(k) || 0);
+    const best = stats.map((k) => out.reduce((m, i) => Math.max(m, val(i, k)), 0) || 1);
+    const score = new Map(out.map((i) => [i, stats.reduce((s, k, j) => s + val(i, k) / best[j], 0)]));
+    out.sort((a, b) => score.get(b) - score.get(a) || a - b);
+  } else if (lv.sort !== "alpha") {
     const v = new Map(out.map((i) => [i, computeWordValue(scrabbleSum(L.words[i]), L.words[i].length)])), s = lv.sort === "hard" ? -1 : 1;
     out.sort((a, b) => s * (v.get(a) - v.get(b)) || a - b);
   }
@@ -625,16 +681,27 @@ const minorLabel = (info, [kind]) => questTitle(QUEST_KINDS[kind], { ...emptyQue
 const levelMetaHtml = (info) => `<b style="color:${DIFFICULTY_COLORS[TIERS[info.tier]]}">${TIERS[info.tier]}</b> · ${DISPLAY_WAVES[info.tier]} waves · ${escapeHtml(info.faction)} · ${escapeHtml(info.terrain)}`;
 const restrictionChips = (descs) => descs.map((d) => `<span class="restr${isWordRule(d) ? " word" : ""}">${escapeHtml(d)}</span>`).join("");
 
+/** Every stat the word has beyond a plain building, with the ones being filtered on highlighted. */
+function levelStatsHtml(rec) {
+  if (!rec || isHidden("preview")) return "";
+  const wanted = new Set([...lv.stats].filter((k) => k !== "class").map((k) => rec.formatPriority(k, 1)[1]));
+  if (lv.stats.has("harvest_amount") || lv.stats.has("harvest_speed")) wanted.add("Harvest");
+  const items = rec.defaultPreview(99).filter((x) => !labelHidden(x[1]));
+  if (!items.length) return `<div class="preview muted">No special stats</div>`;
+  return `<div class="preview">${items.map(([v, l, t], i) => `${i ? '<span class="dot">·</span>' : ""}<span${wanted.has(l) ? ' class="lv-hit"' : ""}><span class="${t}">${escapeHtml(v)}</span>${l ? ` ${escapeHtml(l)}` : ""}</span>`).join("")}</div>`;
+}
+
 function renderLevelResults() {
   const found = searchLevels(), shown = found.slice(0, lv.limit);
   $("lv-count").textContent = `${fmtInt(found.length)} ${found.length === 1 ? "level" : "levels"}`;
   $("lv-results").innerHTML = shown.length ? shown.map((i) => {
-    const info = LEVELS.info(i), rec = DB.byWord.get(info.word), cls = rec ? rec.meta.cls : "tower";
+    const info = LEVELS.info(i), rec = levelRecord(i), cls = rec ? rec.meta.cls : "tower";
     const [first, ...rest] = info.majors.map(questLabel);
     const maj = first ? first + (rest.length ? ` (or ${rest.join(", or ")} if the map has too little)` : "") : "";
     return `<div class="lv-row k-${cls}">
-      <div class="row between"><div class="row wrap gap-sm"><span class="unit-word c-${cls}">${info.word.toUpperCase()}</span><span class="small">${levelMetaHtml(info)}</span></div>
+      <div class="row between"><div class="row wrap gap-sm"><span class="unit-word c-${cls}">${info.word.toUpperCase()}</span>${rec ? `<span class="unit-kind c-${cls}">(${rec.meta.display})</span>${classFlagsHtml(rec)}` : ""}<span class="small">${levelMetaHtml(info)}</span></div>
         <button type="button" class="mini" data-lv-pick="${i}">SELECT</button></div>
+      ${levelStatsHtml(rec)}
       <div class="row wrap gap-sm">${restrictionChips(info.descs)}</div>
       <div class="row wrap gap-sm tiny bold">${maj ? `<span><span class="qflag qt-0">MAJOR</span> ${escapeHtml(maj)}</span>` : ""}${info.minors.slice(0, 2).map((m, k) => `<span><span class="qflag qt-${k + 1}">Q${k + 1}</span> ${escapeHtml(minorLabel(info, m))}</span>`).join("")}</div>
     </div>`;
@@ -914,12 +981,33 @@ function bindExtras() {
   $("lv-major").addEventListener("change", (e) => { lv.major = e.target.value; redo(); });
   $("lv-sort").addEventListener("change", (e) => { lv.sort = e.target.value; redo(); });
   $("lv-used").addEventListener("click", () => { lv.usedOnly = !lv.usedOnly; redo(); });
-  $("lv-rule").addEventListener("change", (e) => { const id = e.target.value; if (id !== "" && !lv.rules.some((r) => r[0] === +id)) lv.rules.push([+id, true]); redo(); });
-  $("lv-clear").addEventListener("click", () => { Object.assign(lv, { text: "", tiers: new Set(), faction: "", major: "", rules: [], usedOnly: false }); $("lv-text").value = ""; redo(); });
+  const addRule = (want) => (ev) => {
+    const id = +ev.target.value;
+    if (ev.target.value === "") return;
+    const same = lv.rules.find((r) => r[0] === id && !r[2]);
+    if (same) same[1] = want; else lv.rules.push([id, want, ""]);
+    redo();
+  };
+  $("lv-rule").addEventListener("change", addRule(true));
+  $("lv-not").addEventListener("change", addRule(false));
+  $("lv-rules").addEventListener("change", (ev) => { const i = ev.target.dataset.lvLetter; if (i !== undefined) { lv.rules[i][2] = ev.target.value; redo(); } });
+  $("lv-class").addEventListener("change", (ev) => { lv.cls = ev.target.value; redo(); });
+  $("lv-clear").addEventListener("click", () => { Object.assign(lv, { text: "", tiers: new Set(), faction: "", major: "", rules: [], usedOnly: false, shapes: new Set(), kinds: new Set(), stats: new Set(), cls: "", sort: lv.sort === "stats" ? "easy" : lv.sort }); $("lv-text").value = ""; redo(); });
   $("dlg-level").addEventListener("click", (e) => {
     const at = (name) => { const el = e.target.closest(`[data-lv-${name}]`); return el ? el.getAttribute(`data-lv-${name}`) : null; };
     let v;
     if ((v = at("tier")) !== null) { if (lv.tiers.has(+v)) lv.tiers.delete(+v); else lv.tiers.add(+v); return redo(); }
+    const flip = (set, k) => { if (set.has(k)) set.delete(k); else set.add(k); };
+    if ((v = at("shape")) !== null) { flip(lv.shapes, v); return redo(); }
+    if ((v = at("kind")) !== null) { flip(lv.kinds, v); return redo(); }
+    if ((v = at("stat")) !== null) {
+      const had = lv.stats.size;
+      flip(lv.stats, v);
+      if (!lv.stats.has("class")) lv.cls = "";
+      if (!had) lv.sort = "stats";
+      else if (!lv.stats.size && lv.sort === "stats") lv.sort = "easy";
+      return redo();
+    }
     if ((v = at("flip")) !== null) { lv.rules[v][1] = !lv.rules[v][1]; return redo(); }
     if ((v = at("drop")) !== null) { lv.rules.splice(+v, 1); return redo(); }
     if (at("more") !== null) { lv.limit += LV_PAGE; return renderLevelResults(); }

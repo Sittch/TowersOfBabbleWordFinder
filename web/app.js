@@ -872,7 +872,8 @@ class UnitRecord {
     }
   }
 
-  defaultPreview() {
+  /** max: how many stats a harvester needs before its lesser ones are left out. */
+  defaultPreview(max = 3) {
     const items = [];
     if (this.kind === "TOWER") {
       for (const [name, val] of this.specials) items.push([`+${fmtNum(val, 2)}`, prettyName(name), "pos"]);
@@ -900,11 +901,11 @@ class UnitRecord {
         if (boosted || reduced)
           items.push([`${fmtNum(this.harvestAmount, 1)}/${fmtNum(this.harvestInterval, 2)}s`, "Harvest", boosted ? "pos" : "neg"]);
       }
-      if (items.length < 3 && this.harvestRange !== null && Math.abs(this.harvestRange - 3) > 0.01)
+      if (items.length < max && this.harvestRange !== null && Math.abs(this.harvestRange - 3) > 0.01)
         items.push([fmtNum(this.harvestRange, 1), "Range", this.harvestRange > 3 ? "pos" : "neg"]);
-      if (items.length < 3 && this.health !== null && Math.abs(this.health - 120) > 0.1)
+      if (items.length < max && this.health !== null && Math.abs(this.health - 120) > 0.1)
         items.push([fmtNum(this.health, 0), "HP", this.health > 120 ? "pos" : "neg"]);
-      if (items.length < 3 && this.armor !== null && this.armor > 0.01) items.push([fmtNum(this.armor, 1), "Armor", "pos"]);
+      if (items.length < max && this.armor !== null && this.armor > 0.01) items.push([fmtNum(this.armor, 1), "Armor", "pos"]);
       return items;
     }
     if (!this.deltas.length) return [["—", "No effects", "neutral"]];
@@ -2475,7 +2476,7 @@ function renderUpgradesDialog() {
   renderBonusTabs();
   const grid = $("upg-grid"), picker = $("upg-picker"), summary = $("upg-summary");
   if (!cat) {
-    grid.innerHTML = `<div class="small bold err-text">Upgrade data is not loaded. Load upgrades.json in Options.</div>`;
+    grid.innerHTML = `<div class="small bold err-text">Upgrade data is not loaded. Load upgrades.json in Settings.</div>`;
     picker.innerHTML = summary.innerHTML = "";
     return;
   }
@@ -2868,7 +2869,8 @@ function renderQuestCounts() {
     if (!el) return;
     const def = QUEST_KINDS[q.kind];
     const n = state.questCounts[i];
-    el.textContent = def && !def.board && n !== null ? `${fmtInt(n)} ${n === 1 ? "word" : "words"}` : "";
+    el.innerHTML = def && !def.board && n !== null ? `${fmtInt(n)}<span class="w"> ${n === 1 ? "word" : "words"}</span>` : "";
+    el.title = el.textContent;
   });
 }
 

@@ -19,9 +19,9 @@
         <p class="muted small">Web app created by <a href="https://github.com/Sittch/TowersOfBabbleWordFinder" target="_blank" rel="noopener">Sittch</a>. Original tool created by <a href="https://github.com/Mootzfeldt/TowersOfBabbleWordFinder" target="_blank" rel="noopener">Levi</a>.</p>
       </div>
       <div class="header-right">
-        <button id="btn-help" class="icon-btn" title="How to use" aria-label="How to use">?</button>
-        <button id="btn-settings" class="icon-btn" title="Options and data files" aria-label="Options and data files">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94a7.07 7.07 0 0 0 .05-.94 7.07 7.07 0 0 0-.05-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54A.48.48 0 0 0 13.92 2h-3.84a.48.48 0 0 0-.48.41l-.36 2.54a7.03 7.03 0 0 0-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.72 8.47a.48.48 0 0 0 .12.61l2.03 1.58a7.4 7.4 0 0 0 0 1.88l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.3.59.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54c.05.24.25.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54a7.03 7.03 0 0 0 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>
+        <button id="btn-help" class="head-btn" title="How to use" aria-label="How to use"><b class="head-q" aria-hidden="true">?</b><span>How to use</span></button>
+        <button id="btn-settings" class="head-btn" title="Settings and data files" aria-label="Settings">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94a7.07 7.07 0 0 0 .05-.94 7.07 7.07 0 0 0-.05-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54A.48.48 0 0 0 13.92 2h-3.84a.48.48 0 0 0-.48.41l-.36 2.54a7.03 7.03 0 0 0-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.72 8.47a.48.48 0 0 0 .12.61l2.03 1.58a7.4 7.4 0 0 0 0 1.88l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.3.59.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54c.05.24.25.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54a7.03 7.03 0 0 0 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg><span>Settings</span>
         </button>
       </div>
     </header>
@@ -181,7 +181,7 @@
   <dialog id="dlg-settings" class="dialog">
     <form method="dialog" class="dialog-inner">
       <div class="row between">
-        <h2>Options &amp; data</h2>
+        <h2>Settings &amp; data</h2>
         <button class="icon-btn" value="close" aria-label="Close">✕</button>
       </div>
 
@@ -272,7 +272,7 @@
 
       <h3>More detail</h3>
       <details class="help-sec"><summary>Levels and quests</summary><dl>
-        <dt>Level select</dt><dd>Search every level by word, difficulty, restriction, major quest or faction. Selecting one hides the words it blocks, applies any changed base stats and fills in its quests.</dd>
+        <dt>Level select</dt><dd>Search every level by word, difficulty, stats, word shape, quest or faction, and by restrictions it must have or must not have. Selecting one hides the words it blocks, applies any changed base stats and fills in its quests.</dd>
         <dt>Hide blocked</dt><dd>Turn it off to see blocked words tagged instead. Limits on your tiles, such as one vowel per wave, only filter while no letters are entered.</dd>
         <dt>Quests</dt><dd>Level select fills these in, or choose them yourself. <b>✓ DONE</b> adds the reward and, on a selected level, brings up the next minor quest. <b>QUEST WORDS ONLY</b> hides everything else.</dd>
         <dt>Mystery word</dt><dd>Type part of the definition the game shows, then click the matching word.</dd>
@@ -302,8 +302,8 @@
       </dl></details>
       <details class="help-sec"><summary>Spoilers and saved data</summary><dl>
         <dt>Show / hide</dt><dd>Above the results. Turn off any detail you'd rather discover yourself, such as secret classes or mystery answers.</dd>
-        <dt>Used words</dt><dd>A lifetime list, separate from <b>Words made</b>. <b>HIDE USED</b> and <b>✓ USED</b> filter by it. Import it from your game save, or clear it, in Options (the gear).</dd>
-        <dt>Saving</dt><dd>Everything is saved in this browser. Back up favorites and used words in Options.</dd>
+        <dt>Used words</dt><dd>A lifetime list, separate from <b>Words made</b>. <b>HIDE USED</b> and <b>✓ USED</b> filter by it. Import it from your game save, or clear it, in Settings.</dd>
+        <dt>Saving</dt><dd>Everything is saved in this browser. Back up favorites and used words in Settings.</dd>
       </dl></details>
       <div class="row end"><button class="pill pill-blue" value="close">GOT IT</button></div>
     </form>
@@ -383,16 +383,21 @@
         <h2>Level select <span id="lv-count" class="small muted"></span></h2>
         <button class="icon-btn" value="close" aria-label="Close">✕</button>
       </div>
-      <p class="small muted">Every word is a level. Selecting one applies its word restrictions and starting quests. Restrictions in <span class="restr word">purple</span> limit the words you can make.</p>
+      <p class="small muted">Every word is a level. Selecting one applies its word restrictions and starting quests. Stats shown are the word's own, without upgrades. Restrictions in <span class="restr word">purple</span> limit the words you can make.</p>
       <div class="lv-filters">
         <input id="lv-text" type="search" class="text-input upper" placeholder="Level word   (? and * work too)" spellcheck="false" autocomplete="off" aria-label="Level word">
         <div id="lv-tiers" class="stat-filters" aria-label="Difficulty"></div>
         <div class="lv-selects">
-          <select id="lv-rule" class="text-input select" aria-label="Restriction"></select>
+          <select id="lv-rule" class="text-input select" aria-label="Must have this restriction"></select>
+          <select id="lv-not" class="text-input select" aria-label="Exclude this restriction"></select>
           <select id="lv-major" class="text-input select" aria-label="Major quest"></select>
           <select id="lv-faction" class="text-input select" aria-label="Faction"></select>
-          <select id="lv-sort" class="text-input select" aria-label="Sort levels"><option value="easy">Easiest first</option><option value="hard">Hardest first</option><option value="alpha">A to Z</option></select>
+          <select id="lv-sort" class="text-input select" aria-label="Sort levels"><option value="easy">Easiest first</option><option value="hard">Hardest first</option><option value="alpha">A to Z</option><option value="stats" hidden>Best chosen stats</option></select>
         </div>
+        <div class="row wrap gap-sm"><span class="field-lbl">Word</span><span id="lv-shapes" class="stat-filters"></span></div>
+        <details id="lv-stat-box" class="lv-stat-box"><summary>Filter by stats and secret classes <span id="lv-stat-on" class="count" hidden></span></summary>
+          <div id="lv-stats" class="stat-filters"></div>
+          <select id="lv-class" class="text-input select sel-class" aria-label="Secret class" hidden></select></details>
         <div class="row wrap gap-sm"><span id="lv-rules" class="row wrap gap-sm"></span>
           <button type="button" id="lv-used" class="pill toggle used small-pill" title="Only levels whose word you have made before" hidden>✓ USED WORDS</button>
           <button type="button" id="lv-clear" class="mini ghost">CLEAR FILTERS</button></div>
