@@ -1487,7 +1487,7 @@ function savePrefs() {
     kinds: [...state.kinds], sortMode: state.sortMode, descending: state.descending,
     groupByLength: state.groupByLength, includeTwo: state.includeTwo, useBlacklist: DB.useBlacklist,
     effectAny: state.effectAny,
-    questOnly: state.questOnly, questCollapsed: state.questCollapsed,
+    questOnly: state.questOnly, questCollapsed: state.questCollapsed, skipLevelWarning: state.skipLevelWarning,
   });
 }
 
@@ -1536,7 +1536,8 @@ const state = {
   sem: new Map(), // spellable word -> [[word made, pct]]
   classFilter: "",
   levelHidden: 0,
-  questCollapsed: !!prefs.questCollapsed,
+  questCollapsed: prefs.questCollapsed ?? window.innerWidth <= 640, // keeps the letters in reach on phones
+  skipLevelWarning: prefs.skipLevelWarning === true,
   questOnly: !!prefs.questOnly,
   mysteryHits: [null, null, null],
   questCounts: [null, null, null],
@@ -1915,7 +1916,7 @@ function wordTitleHtml(rec, cls) {
 
 /** Tags after a word: blocked by the level, quests, secret classes, semantic matches. */
 const wordTagsHtml = (rec) => notAllowedHtml(rec) + questFlagsHtml(rec) + classFlagsHtml(rec) + semFlagsHtml(rec);
-const usedMark = (rec) => (hasUsedWords() && state.usedWords.has(rec.word) ? `<span class="used-mark" title="Used before" aria-label="Used before">✓</span>` : "");
+const usedMark = (rec) => (hasUsedWords() && state.usedWords.has(rec.word) ? `<button type="button" class="used-mark" data-unuse="${rec.word}" title="You have used this word before. Click to remove this check." aria-label="Used before. Remove check from ${rec.word}">✓</button>` : "");
 
 function unitHeaderHtml(rec, { chevron, preview, open }) {
   const m = rec.meta;
@@ -2273,22 +2274,28 @@ function applyForm() {
   runSearch(true);
 }
 
-function resetAll() {
+/** Empty the letters and every search filter; keeps view choices such as sorting. */
+function clearSearch() {
   for (const id of ["inp-letters", "inp-contains", "inp-starts", "inp-ends"]) $(id).value = "";
   state.effects.clear();
   state.form.inOrder = state.form.exact = false;
+  state.statFilters.clear();
+  state.classFilter = "";
+  syncSortKey();
+  $("sel-length-min").value = $("sel-length-max").value = "ALL";
+  fillLengthOptions();
+}
+
+function resetAll() {
+  clearSearch();
   state.kinds = new Set(["TOWER", "HARVESTER", "MOD"]);
   state.sortBy = "points";
   state.sortMode = "value";
   state.descending = true;
   state.groupByLength = state.includeTwo = state.clever = false;
   state.favoritesOnly = state.usedOnly = state.hideUsed = false;
-  state.statFilters.clear();
-  state.classFilter = "";
   state.run.semOnly = state.run.starterOnly = false;
   saveRun();
-  $("sel-length-min").value = $("sel-length-max").value = "ALL";
-  fillLengthOptions();
   syncControls();
   savePrefs();
   updateLetterCount();
@@ -3011,6 +3018,7 @@ function bindQuestEvents() {
     runSearch(true);
   });
   $("btn-quest-reset").addEventListener("click", () => startLevel(null));
+  $("chk-nl-warn").addEventListener("change", (e) => { state.skipLevelWarning = !e.target.checked; savePrefs(); });
   $("btn-quests").addEventListener("click", () => $("dlg-quests").showModal());
 }
 
@@ -3131,7 +3139,7 @@ function bindEvents() {
     fillSemanticSection(sem);
   });
 
-  $("btn-settings").addEventListener("click", () => { syncControls(); $("dlg-settings").showModal(); });
+  $("btn-settings").addEventListener("click", () => { syncControls(); $("chk-nl-warn").checked = !state.skipLevelWarning; $("dlg-settings").showModal(); });
   $("btn-help").addEventListener("click", () => $("dlg-help").showModal());
   for (const d of document.querySelectorAll("dialog")) {
     d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
@@ -3184,7 +3192,7 @@ async function boot() {
   state.applied = formSnapshot();
   runSearch(true);
   if (state.run.words.length) refreshSemantic();
-  $("inp-letters").focus();
+  $("inp-letters").focus({ preventScroll: true });
 }
 
 boot();

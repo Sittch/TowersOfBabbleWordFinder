@@ -645,14 +645,48 @@ function renderLevelResults() {
 // ---------------------------------------------------------------------------
 // Starting a level
 // ---------------------------------------------------------------------------
-/** The game clears every one of these when a level starts. Talents are permanent, so they stay. */
-function hasRunProgress() {
-  return state.boosts.length > 0 || state.run.harvest > 0 || state.run.relics.length > 0 || state.run.words.length > 0 || Object.keys(state.letterUpgrades).length > 0;
+/** What starting a new level would clear, as text for the warning. Talents are permanent, so they stay. */
+function levelProgress() {
+  const run = state.run, out = [], n = (c, one, many = `${one}s`) => { if (c) out.push(`${c} ${c === 1 ? one : many}`); };
+  if (run.level) out.push(`Level ${run.level.word.toUpperCase()} and its quests`);
+  else n(state.quests.filter((q) => q.kind).length, "quest");
+  n(run.words.length, "word made", "words made");
+  n(Object.keys(state.letterUpgrades).length, "letter upgrade");
+  n(run.harvest, "harvest upgrade");
+  n(run.relics.length, "relic");
+  n(state.boosts.length, "quest reward");
+  return out;
 }
-function startLevel(info) {
-  if (hasRunProgress() && !confirm(`${info ? `Start ${info.word.toUpperCase()}` : "Start a new level"}?\n\nThis clears what the game also resets: letter upgrades, harvest upgrades, relics, quest rewards and the words made list. Talents, favorites and used words stay.`)) return false;
+/** Ask before clearing; resolves to whether to go ahead. */
+function confirmNewLevel(info, items) {
+  const dlg = $("dlg-new-level");
+  $("nl-title").textContent = info ? `Start ${info.word.toUpperCase()}?` : "Start a new level?";
+  $("btn-nl-go").textContent = info ? "CLEAR AND START" : "CLEAR EVERYTHING";
+  $("nl-list").innerHTML = items.map((t) => `<li>${escapeHtml(t)}</li>`).join("");
+  $("chk-nl-skip").checked = false;
+  dlg.returnValue = "";
+  dlg.showModal();
+  return new Promise((done) => dlg.addEventListener("close", () => {
+    const go = dlg.returnValue === "go";
+    if (go && $("chk-nl-skip").checked) { state.skipLevelWarning = true; savePrefs(); }
+    done(go);
+  }, { once: true }));
+}
+async function startLevel(info) {
+  const items = levelProgress();
+  // Picking a level with nothing else set up is the start of that level, so the letters already typed stay.
+  const clearLetters = !info || items.length > 0;
+  if (clearLetters && $("inp-letters").value.trim()) items.push("Your available letters");
+  if (items.length && !state.skipLevelWarning && !(await confirmNewLevel(info, items))) return false;
   const keep = state.run;
   state.run = { ...emptyRun(), levelFilter: keep.levelFilter, talentsOn: keep.talentsOn, talents: keep.talents, diligent: keep.diligent, level: info };
+  if (clearLetters) {
+    clearSearch();
+    updateLetterCount();
+  }
+  state.applied = formSnapshot();
+  updatePending();
+  syncControls();
   state.boosts = [];
   state.letterUpgrades = {};
   state.sem = new Map();
@@ -736,6 +770,9 @@ function bonusesChanged() {
 function renderLevelPanel() {
   const run = state.run, L = run.level, bar = $("level-bar"), shut = state.questCollapsed;
   bar.hidden = !L;
+  $("level-top").classList.toggle("has-level", !!L);
+  $("lbl-level-btn").textContent = L ? "CHANGE LEVEL" : "LEVEL SELECT";
+  $("lbl-level-sub").hidden = !!L;
   if (L) {
     const starter = levelRules().starter.length > 0, gone = exhaustedLetters();
     bar.innerHTML = `<div class="row wrap between"><div class="row wrap gap-sm"><span class="level-name">${L.word.toUpperCase()}</span><span class="small">${levelMetaHtml(L)}</span></div>
@@ -840,6 +877,17 @@ function bindExtras() {
 
   // Level panel
   $("btn-level").addEventListener("click", openLevelSelect);
+  // Capture, so clicking a word's check doesn't also open the word.
+  $("results-panel").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-unuse]");
+    if (!b) return;
+    ev.stopPropagation();
+    state.usedWords.delete(b.dataset.unuse);
+    saveUsed();
+    syncControls();
+    runSearch(false);
+    toast(`${b.dataset.unuse.toUpperCase()} is no longer marked as used`);
+  }, true);
   $("level-bar").addEventListener("click", (e) => {
     const b = e.target.closest("[data-level]");
     if (!b) return;
@@ -875,7 +923,7 @@ function bindExtras() {
     if ((v = at("flip")) !== null) { lv.rules[v][1] = !lv.rules[v][1]; return redo(); }
     if ((v = at("drop")) !== null) { lv.rules.splice(+v, 1); return redo(); }
     if (at("more") !== null) { lv.limit += LV_PAGE; return renderLevelResults(); }
-    if ((v = at("pick")) !== null && startLevel(LEVELS.info(+v))) $("dlg-level").close();
+    if ((v = at("pick")) !== null) startLevel(LEVELS.info(+v)).then((ok) => { if (ok) $("dlg-level").close(); });
   });
 
   // Upgrades dialog
