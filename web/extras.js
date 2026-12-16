@@ -847,7 +847,7 @@ function renderLevelPanel() {
     const starter = levelRules().starter.length > 0, gone = exhaustedLetters();
     bar.innerHTML = `<div class="row wrap between"><div class="row wrap gap-sm"><span class="level-name">${L.word.toUpperCase()}</span><span class="small">${levelMetaHtml(L)}</span></div>
       <div class="row wrap gap-sm">${starter ? `<button type="button" class="pill toggle small-pill${run.starterOnly ? " on" : ""}" data-level="starter" aria-pressed="${run.starterOnly}" title="Only list buildings you may bring into this level">STARTING BUILDINGS</button>` : ""}
-        <button type="button" class="pill toggle small-pill${run.levelFilter ? " on" : ""}" data-level="filter" aria-pressed="${run.levelFilter}" title="Hide words this level's restrictions don't allow. When off, they are tagged BLOCKED instead.">HIDE BLOCKED${run.levelFilter && state.levelHidden ? ` (${fmtInt(state.levelHidden)})` : ""}</button></div></div>
+        <button type="button" class="pill small-pill" data-level="filter" title="${run.levelFilter ? "Show words this level's restrictions don't allow, tagged BLOCKED" : "Hide words this level's restrictions don't allow"}">${run.levelFilter ? `SHOW BLOCKED${state.levelHidden ? ` (${fmtInt(state.levelHidden)})` : ""}` : "HIDE BLOCKED"}</button></div></div>
       ${shut ? "" : `<div class="row wrap gap-sm">${restrictionChips(L.descs)}${gone ? `<span class="restr word">Used up: ${gone.toUpperCase().split("").join(" ")}</span>` : ""}</div>`}`;
   }
   const chips = state.boosts.map((b, i) =>
