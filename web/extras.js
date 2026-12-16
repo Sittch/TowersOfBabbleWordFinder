@@ -525,6 +525,7 @@ function parseLevels(buf) {
     },
     templateOf: (id) => tmplOf[id],
     faction: (i) => bytes[off[i] + 1 + 2 * bytes[off[i]]] & 15,
+    terrain: (i) => bytes[off[i] + 1 + 2 * bytes[off[i]]] >> 4,
     hasMajor(i, kind) { let p = off[i] + 2 + 2 * bytes[off[i]]; for (let k = bytes[p++]; k > 0; k--, p += 4) if (bytes[p] === kind) return true; return false; },
     info(i) {
       let p = off[i] + 1 + 2 * bytes[off[i]];
@@ -558,7 +559,7 @@ function parseLevels(buf) {
 // Level Select dialog
 // ---------------------------------------------------------------------------
 const LV_PAGE = 40;
-const lv = { text: "", tiers: new Set(), faction: "", major: "", rules: [], sort: "easy", usedOnly: false, limit: LV_PAGE, shapes: new Set(), kinds: new Set(), stats: new Set(), cls: "" };
+const lv = { text: "", tiers: new Set(), faction: "", terrain: "", major: "", rules: [], sort: "easy", usedOnly: false, limit: LV_PAGE, shapes: new Set(), kinds: new Set(), stats: new Set(), cls: "" };
 // What levels ask of starting buildings, as filters on the level's own word.
 const LV_SHAPES = [
   ["short", "6 LETTERS OR LESS", (w) => w.length <= 6],
@@ -605,6 +606,7 @@ function renderLevelFilters() {
   }).join("");
   const opt = (v, l, cur) => `<option value="${escapeHtml(v)}"${v === cur ? " selected" : ""}>${escapeHtml(l)}</option>`;
   $("lv-faction").innerHTML = opt("", "Any faction", lv.faction) + LEVELS.meta.factions.map((f, i) => opt(String(i), f, lv.faction)).join("");
+  $("lv-terrain").innerHTML = opt("", "Any map type", lv.terrain) + LEVELS.meta.terrains.map((t, i) => (i ? opt(String(i), t, lv.terrain) : "")).join(""); // the game never rolls 0, Grasslands
   $("lv-major").innerHTML = opt("", "Any major quest", lv.major) + LEVELS.meta.majors.map((k, i) => opt(String(i), QUEST_KINDS[k] ? QUEST_KINDS[k].label : k, lv.major)).join("");
   const groups = new Map();
   LEVELS.templates.forEach((t, i) => { if (LEVELS.counts[i]) { const g = restrictionGroup(t); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(i); } });
@@ -620,7 +622,7 @@ function renderLevelFilters() {
   const chip = (attr, key, label, on, color) => `<button type="button" class="chip${on ? " on" : ""}" data-lv-${attr}="${key}" aria-pressed="${on}" style="background:${on ? color : lighten(color)}">${label}</button>`;
   $("lv-shapes").innerHTML = [["TOWER", "TOWER", "#c94200"], ["HARVESTER", "HARVESTER", "#1e7d32"]].map(([k, l, c]) => chip("kind", k, l, lv.kinds.has(k), c)).join("")
     + LV_SHAPES.map(([k, l]) => chip("shape", k, l, lv.shapes.has(k), "#37474f")).join("");
-  $("lv-stats").innerHTML = levelStatFilters().map(([k, l, c]) => chip("stat", k, l, lv.stats.has(k), c)).join("");
+  fillStatChips($("lv-stats"), $("lv-class"), levelStatFilters().map(([k, l, c]) => chip("stat", k, l, lv.stats.has(k), c)).join(""));
   $("lv-stat-on").hidden = !lv.stats.size;
   $("lv-stat-on").textContent = `${lv.stats.size} chosen`;
   $("lv-class").hidden = !lv.stats.has("class");
@@ -643,6 +645,7 @@ function searchLevels() {
     if (lv.tiers.size && !lv.tiers.has(L.tier[i])) continue;
     if (test && !test(L.words[i])) continue;
     if (used && !state.usedWords.has(L.words[i])) continue;
+    if (lv.terrain !== "" && L.terrain(i) !== +lv.terrain) continue;
     if (lv.faction !== "" && L.faction(i) !== +lv.faction) continue;
     if (lv.major !== "" && !L.hasMajor(i, +lv.major)) continue;
     if (shapes.some(([, , ok]) => !ok(L.words[i]))) continue;
@@ -977,6 +980,7 @@ function bindExtras() {
   let timer = 0;
   $("lv-text").addEventListener("input", (e) => { lv.text = e.target.value; clearTimeout(timer); timer = setTimeout(() => redo(false), 120); });
   $("lv-text").addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
+  $("lv-terrain").addEventListener("change", (e) => { lv.terrain = e.target.value; redo(); });
   $("lv-faction").addEventListener("change", (e) => { lv.faction = e.target.value; redo(); });
   $("lv-major").addEventListener("change", (e) => { lv.major = e.target.value; redo(); });
   $("lv-sort").addEventListener("change", (e) => { lv.sort = e.target.value; redo(); });
@@ -992,7 +996,7 @@ function bindExtras() {
   $("lv-not").addEventListener("change", addRule(false));
   $("lv-rules").addEventListener("change", (ev) => { const i = ev.target.dataset.lvLetter; if (i !== undefined) { lv.rules[i][2] = ev.target.value; redo(); } });
   $("lv-class").addEventListener("change", (ev) => { lv.cls = ev.target.value; redo(); });
-  $("lv-clear").addEventListener("click", () => { Object.assign(lv, { text: "", tiers: new Set(), faction: "", major: "", rules: [], usedOnly: false, shapes: new Set(), kinds: new Set(), stats: new Set(), cls: "", sort: lv.sort === "stats" ? "easy" : lv.sort }); $("lv-text").value = ""; redo(); });
+  $("lv-clear").addEventListener("click", () => { Object.assign(lv, { text: "", tiers: new Set(), faction: "", terrain: "", major: "", rules: [], usedOnly: false, shapes: new Set(), kinds: new Set(), stats: new Set(), cls: "", sort: lv.sort === "stats" ? "easy" : lv.sort }); $("lv-text").value = ""; redo(); });
   $("dlg-level").addEventListener("click", (e) => {
     const at = (name) => { const el = e.target.closest(`[data-lv-${name}]`); return el ? el.getAttribute(`data-lv-${name}`) : null; };
     let v;

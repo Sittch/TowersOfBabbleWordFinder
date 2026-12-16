@@ -1719,15 +1719,29 @@ function finishRender() {
   syncCollapseButton();
 }
 
+/** Redraw a row of chips whose last one is SECRET CLASS, keeping that chip's class menu right beside it. */
+function fillStatChips(box, sel, html) {
+  const focused = document.activeElement === sel;
+  sel.remove();
+  box.innerHTML = html;
+  const chip = box.querySelector('[data-stat="class"], [data-lv-stat="class"]');
+  if (!chip) { box.append(sel); return; }
+  const pair = document.createElement("span");
+  pair.className = "chip-pair";
+  chip.replaceWith(pair);
+  pair.append(chip, sel);
+  if (focused) sel.focus({ preventScroll: true });
+}
+
 function renderStatFilters() {
-  $("stat-filters").innerHTML = STAT_FILTERS.map(([key, label, color], i) => {
+  const sel = $("sel-class");
+  fillStatChips($("stat-filters"), sel, STAT_FILTERS.map(([key, label, color], i) => {
     if (HIDDEN_STAT_CHIPS.has(key) || isHidden(key === "class" ? "classes" : key)) return "";
     const on = state.statFilters.has(key);
     const count = state.statCounts[i];
     const tip = STAT_FILTER_TOOLTIPS[key] ? ` title="${escapeHtml(STAT_FILTER_TOOLTIPS[key])}"` : "";
     return `<button type="button" class="chip${on ? " on" : ""}${count || on ? "" : " zero"}" data-stat="${key}" style="background:${on ? color : lighten(color)}" aria-pressed="${on}"${tip}><span class="count">${fmtInt(count)}</span>${label}</button>`;
-  }).join("");
-  const sel = $("sel-class");
+  }).join(""));
   sel.hidden = !state.statFilters.has("class");
   if (!sel.options.length) sel.innerHTML = `<option value="">Any secret class</option>${SECRET_CLASSES.map(([id, name]) => `<option value="${id}">${name}</option>`).join("")}`;
   sel.value = state.classFilter;

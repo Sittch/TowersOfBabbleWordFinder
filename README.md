@@ -8,8 +8,8 @@ A word finder for [Towers of Babble](https://store.steampowered.com/app/4984400/
 
 - Search by available letters, starting and ending letters, and letters the word contains, with `?` and `*` wildcards
 - Filter by length, stats, effects and resources, and sort by any stat, length or DPS
-- Clever mode for finding word combinations
-- Level Select: search every level by word, difficulty, restriction, quest or faction, and apply its word restrictions and quests
+- Use All Tiles: find combinations of words that use every one of your letters
+- Level Select: search every level by word, difficulty, restriction, quest, faction or map type, and apply its word restrictions and quests
 - Letter and harvest upgrades, relics, quest rewards and (optionally) talents, included in every word's stats
 - Secret classes tagged, including those a word only reaches with your upgrades
 - Semantic bonuses, with words that match the ones you've already made tagged

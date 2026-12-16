@@ -110,7 +110,7 @@
             <button type="button" id="btn-group" class="pill toggle">GROUP BY LENGTH</button>
             <button type="button" id="btn-collapse" class="pill" hidden>COLLAPSE GROUPS</button>
             <button type="button" id="btn-two" class="pill toggle" title="Include 2-letter words in results">2-LETTER WORDS</button>
-            <button type="button" id="btn-clever" class="pill toggle clever" title="Show sets of words that use every available letter exactly">CLEVER MODE</button>
+            <button type="button" id="btn-clever" class="pill toggle clever" title="Show sets of words that use every available letter exactly">USE ALL TILES</button>
           </div>
           <div class="row wrap gap-sm">
             <button type="button" id="btn-hide-used" class="pill toggle" title="Filter out words you have used before" hidden>HIDE USED</button>
@@ -272,7 +272,7 @@
 
       <h3>More detail</h3>
       <details class="help-sec"><summary>Levels and quests</summary><dl>
-        <dt>Level select</dt><dd>Search every level by word, difficulty, stats, word shape, quest or faction, and by restrictions it must have or must not have. Selecting one hides the words it blocks, applies any changed base stats and fills in its quests.</dd>
+        <dt>Level select</dt><dd>Search every level by word, difficulty, stats, word shape, quest, faction or map type, and by restrictions it must have or must not have. Selecting one hides the words it blocks, applies any changed base stats and fills in its quests.</dd>
         <dt>Hide blocked</dt><dd>Turn it off to see blocked words tagged instead. Limits on your tiles, such as one vowel per wave, only filter while no letters are entered.</dd>
         <dt>Quests</dt><dd>Level select fills these in, or choose them yourself. <b>✓ DONE</b> adds the reward and, on a selected level, brings up the next minor quest. <b>QUEST WORDS ONLY</b> hides everything else.</dd>
         <dt>Mystery word</dt><dd>Type part of the definition the game shows, then click the matching word.</dd>
@@ -286,11 +286,11 @@
         <dt>Starts / Ends</dt><dd>The same wildcards work: Starts <code>S*T</code> is S with a T later, and Ends <code>?OO?</code> matches the last four letters.</dd>
         <dt>Length</dt><dd>A range, such as <i>6 to Any</i> or <i>4 to 5</i>.</dd>
         <dt>Resource</dt><dd>Harvesters for the resources you pick. With two or more, switch between <i>ALL</i> and <i>ANY</i>.</dd>
-        <dt>Clever mode</dt><dd>Combinations of words that use every one of your letters.</dd>
+        <dt>Use all tiles</dt><dd>Combinations of words that use every one of your letters.</dd>
       </dl></details>
       <details class="help-sec"><summary>Results and sorting</summary><dl>
         <dt>Stat chips</dt><dd>Filter to words that boost a stat and sort by it. Pick several for a combined ranking.</dd>
-        <dt>Secret class</dt><dd>This chip lists words with any secret class, or one you choose.</dd>
+        <dt>Secret class</dt><dd>This chip lists words with any secret class. The menu that appears beside it narrows that to one class.</dd>
         <dt>Value</dt><dd>The in-game word value: letter points + 1.5 × length.</dd>
         <dt>DPS</dt><dd>An estimate from Damage, Attack Speed and Crit. It isn't a stat in the game.</dd>
         <dt>Definition, ♡</dt><dd>Look the word up, or save it as a favorite.</dd>
@@ -392,6 +392,7 @@
           <select id="lv-not" class="text-input select" aria-label="Exclude this restriction"></select>
           <select id="lv-major" class="text-input select" aria-label="Major quest"></select>
           <select id="lv-faction" class="text-input select" aria-label="Faction"></select>
+          <select id="lv-terrain" class="text-input select" aria-label="Map type"></select>
           <select id="lv-sort" class="text-input select" aria-label="Sort levels"><option value="easy">Easiest first</option><option value="hard">Hardest first</option><option value="alpha">A to Z</option><option value="stats" hidden>Best chosen stats</option></select>
         </div>
         <div class="row wrap gap-sm"><span class="field-lbl">Word</span><span id="lv-shapes" class="stat-filters"></span></div>

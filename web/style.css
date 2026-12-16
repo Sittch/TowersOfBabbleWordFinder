@@ -574,14 +574,14 @@ button.used-mark:hover { background: #b71c1c; }
 .head-btn svg { color: #1565c0; }
 
 /* Level select: stats, word shape and letters */
-.lv-selects { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-.lv-selects > * { grid-column: span 2; }
-#lv-rule, #lv-not { grid-column: span 3; }
+.lv-selects { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#lv-rule, #lv-not { grid-column: span 2; }
 .lv-row .preview { margin: 0; padding: 0; }
 .lv-stat-box { background: #fff; border: 1px solid #c8c8c8; border-radius: 8px; padding: 0 10px; }
 .lv-stat-box summary { cursor: pointer; font-size: 12px; font-weight: 800; padding: 7px 0; }
 .lv-stat-box[open] { padding-bottom: 9px; }
-.lv-stat-box .sel-class { margin-top: 8px; }
+.chip-pair { display: inline-flex; align-items: center; gap: 4px; }
+.chip-pair .sel-class { border-color: #4527a0; }
 .lv-stat-box summary .count { background: var(--orange); color: #1b1b1b; border-radius: 9999px; padding: 1px 8px; font-size: 11px; }
 .lv-hit { background: #fff3c4; border-radius: 4px; padding: 0 4px; }
 
@@ -592,6 +592,5 @@ button.used-mark:hover { background: #b71c1c; }
   .head-btn { padding: 0; width: 40px; height: 40px; justify-content: center; }
   .head-btn > span { display: none; }
   .rule-chip { border-radius: 10px; }
-  .lv-selects > *, #lv-sort { grid-column: span 3; }
-  #lv-rule, #lv-not, #lv-sort { grid-column: 1 / -1; }
+  .lv-selects { grid-template-columns: 1fr 1fr; }
 }
