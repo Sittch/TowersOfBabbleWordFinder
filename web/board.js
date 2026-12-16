@@ -1,0 +1,209 @@
+/* Your board: the buildings made on this level and the mods on each. Loaded after extras.js, before app.js.
+
+   state.run.made is the one list behind it, in the order the words were made:
+   { id, w, on, gone, slot3, start, one }
+   - on:    for a mod, the id of the building it sits on (0 = not placed)
+   - gone:  destroyed or deleted in the game; still counts as a word made
+   - slot3: has the major quest's bonus slot
+   - start: a starting building; one: cursed with a single mod slot
+
+   Slot rules follow the game's Building.SlotCount, LevelModCap and CanAttach. */
+
+const madeItem = (id, w, extra) => ({ id, w, on: 0, gone: false, slot3: false, start: false, one: false, ...extra });
+const madeWords = () => state.run.made.map((m) => m.w);
+
+/** Saved list -> clean list. Older saves only had the words. */
+function readMade(raw) {
+  const isWord = (w) => typeof w === "string" && /^[a-z]+$/.test(w);
+  if (!Array.isArray(raw.made)) return (Array.isArray(raw.words) ? raw.words : []).filter(isWord).map((w, i) => madeItem(i + 1, w));
+  const seen = new Set(), out = [];
+  for (const m of raw.made) {
+    if (!m || !isWord(m.w) || !Number.isInteger(m.id) || m.id < 1 || seen.has(m.id)) continue;
+    seen.add(m.id);
+    out.push(madeItem(m.id, m.w, { on: Number.isInteger(m.on) ? m.on : 0, gone: !!m.gone, slot3: !!m.slot3, start: !!m.start, one: !!m.one }));
+  }
+  for (const m of out) if (m.on && !seen.has(m.on)) m.on = 0;
+  return out;
+}
+function addMade(words) {
+  const made = state.run.made;
+  let id = made.reduce((n, m) => Math.max(n, m.id), 0);
+  for (const w of words) made.push(madeItem(++id, w, { start: state.run.starterOnly && !isModWord(w) }));
+}
+
+// ---------------------------------------------------------------------------
+// Slots
+// ---------------------------------------------------------------------------
+const isModWord = (w) => { const r = DB.byWord.get(w); return !!r && r.kind === "MOD"; };
+const isTowerWord = (w) => { const r = DB.byWord.get(w); return !!r && r.kind === "TOWER"; };
+const boardItem = (id) => state.run.made.find((m) => m.id === id);
+const boardBuildings = () => state.run.made.filter((m) => !m.gone && !isModWord(m.w));
+const looseMods = () => state.run.made.filter((m) => !m.gone && !m.on && isModWord(m.w));
+const modsOn = (b) => state.run.made.filter((m) => m.on === b.id && !m.gone);
+
+function slotRules() {
+  const descs = state.run.level ? state.run.level.descs : [], has = (re) => descs.some((d) => re.test(d));
+  const limit = descs.map((d) => /^Only (\d+) of your towers can hold modifiers/.exec(d)).find(Boolean);
+  return { one: has(/^Towers can hold only 1 modifier/), startOne: has(/^Starting towers can only hold one mod/), towers: limit ? +limit[1] : 0, back: has(/\(mods (are )?return/) };
+}
+function slotsOf(b, rules = slotRules()) {
+  const capped = b.one || (isTowerWord(b.w) && (rules.one || (rules.startOne && b.start)));
+  return (capped ? 1 : 2) + (b.slot3 ? 1 : 0);
+}
+/** Slots a mod could go in right now, and why not when there are none. */
+function freeSlots(b, rules = slotRules()) {
+  const used = modsOn(b).length;
+  if (!used && rules.towers && isTowerWord(b.w) && boardBuildings().filter((x) => isTowerWord(x.w) && modsOn(x).length).length >= rules.towers) return 0;
+  return Math.max(0, slotsOf(b, rules) - used);
+}
+function whyNoSlot(b) {
+  const rules = slotRules(), name = b.w.toUpperCase();
+  return rules.towers && !modsOn(b).length ? `Only ${rules.towers} towers can hold mods on this level` : `${name} has no free mod slot`;
+}
+
+/** Words whose semantic matches still matter: mods not placed yet, and buildings with room. */
+function openWords() {
+  const rules = slotRules();
+  return [...new Set([...looseMods(), ...boardBuildings().filter((b) => freeSlots(b, rules))].map((m) => m.w))];
+}
+
+const semByMod = new Map(); // mod -> Map(building -> pct)
+function boardSem(mod, host) {
+  if (isHidden("semantic") || DB.semanticState !== "ready") return 0;
+  if (!semByMod.has(mod)) semByMod.set(mod, new Map(DB.semantic.bonusesForMod(mod)));
+  return semPct(semByMod.get(mod).get(host) || 0);
+}
+
+// Quests the board can count by itself.
+const BOARD_QUESTS = {
+  AllBuildings2Mods: () => boardBuildings().filter((b) => modsOn(b).length >= 2).length,
+  ControlThreeSame: () => {
+    const n = new Map();
+    for (const b of boardBuildings()) n.set(b.w, (n.get(b.w) || 0) + 1);
+    return Math.max(0, ...n.values());
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Drawing
+// ---------------------------------------------------------------------------
+let boardPick = 0; // id of the picked building or mod
+
+function renderBoard() {
+  const el = $("board"), made = state.run.made, rules = slotRules();
+  const hadFocus = el.contains(document.activeElement) ? document.activeElement.dataset : null;
+  const pick = boardItem(boardPick);
+  if (!pick || pick.gone) boardPick = 0;
+  const cur = boardItem(boardPick), curMod = cur && isModWord(cur.w) ? cur : null, curB = cur && !curMod ? cur : null;
+  const builds = boardBuildings(), loose = looseMods(), gone = made.filter((m) => m.gone && !(m.on && isModWord(m.w)));
+  el.hidden = !made.length;
+
+  const pct = (n) => (n ? `<span class="b-pct">⚭ +${n}%</span>` : "");
+  const modBtn = (m, bonus, glow) => `<button type="button" class="b-mod${m.id === boardPick ? " picked" : ""}${glow ? " fits" : ""}" data-item="${m.id}" aria-pressed="${m.id === boardPick}">${m.w.toUpperCase()}${pct(bonus)}</button>`;
+  const cards = builds.map((b) => {
+    const rec = DB.byWord.get(b.w), on = modsOn(b), free = freeSlots(b, rules), name = b.w.toUpperCase();
+    const fits = curMod && curMod.on !== b.id && free, bonus = fits ? boardSem(curMod.w, b.w) : 0;
+    const empty = Array.from({ length: free }, (_, i) => `<button type="button" class="b-slot" data-item="${b.id}" aria-label="Empty mod slot on ${name}">${fits && !i ? (bonus ? pct(bonus) : "+") : ""}</button>`).join("");
+    const cls = `b-card c-${rec ? rec.meta.cls : "tower"}${b.id === boardPick ? " picked" : ""}${fits ? " fits" : ""}${bonus ? " bonus" : ""}${curMod && !fits && curMod.on !== b.id ? " dim" : ""}${free ? "" : " full"}`;
+    return `<div class="${cls}"><button type="button" class="b-name" data-item="${b.id}" aria-pressed="${b.id === boardPick}">${name}</button>${on.map((m) => modBtn(m, boardSem(m.w, b.w))).join("")}${empty}</div>`;
+  }).join("");
+  const canAdd = curB && freeSlots(curB, rules) > 0;
+  el.innerHTML = `${builds.length ? `<div class="b-row"><span class="field-lbl">Buildings</span>${cards}</div>` : ""}
+    ${loose.length ? `<div class="b-row"><span class="field-lbl">Unplaced mods</span>${loose.map((m) => modBtn(m, canAdd ? boardSem(m.w, curB.w) : 0, canAdd)).join("")}</div>` : ""}
+    ${cur ? boardActionsHtml(cur, !!curMod, rules) : ""}
+    ${gone.length ? `<div class="b-row tiny muted"><span>Gone:</span>${gone.map((m) => `<button type="button" class="linkish" data-back="${m.id}" title="Put ${m.w.toUpperCase()} back on the board">${m.w.toUpperCase()}</button>`).join("")}</div>` : ""}`;
+  if (hadFocus) {
+    const same = hadFocus.item ? `[data-item="${hadFocus.item}"]` : hadFocus.act ? `[data-act="${hadFocus.act}"]` : "";
+    const next = (same && el.querySelector(same)) || (boardPick && el.querySelector(`[data-item="${boardPick}"]`)) || el.querySelector("button");
+    if (next) next.focus({ preventScroll: true });
+  }
+}
+
+function boardActionsHtml(cur, isMod, rules) {
+  const name = cur.w.toUpperCase(), rec = DB.byWord.get(cur.w), acts = [];
+  const toggle = (act, label, on, tip) => acts.push(`<button type="button" class="pill toggle small-pill${on ? " on" : ""}" data-act="${act}" aria-pressed="${on}" title="${tip}">${label}</button>`);
+  const button = (act, label, tip) => acts.push(`<button type="button" class="mini ghost" data-act="${act}" title="${tip}">${label}</button>`);
+  let hint = "";
+  if (isMod) {
+    const room = boardBuildings().some((b) => b.id !== cur.on && freeSlots(b, rules));
+    hint = room ? `Click a building to put ${name} on it.` : "No building has a free mod slot.";
+    if (cur.on) button("unplace", "TAKE OFF", "Move it back to your unplaced mods");
+  } else {
+    if (freeSlots(cur, rules)) hint = looseMods().length ? `Click a mod to put it on ${name}.` : "";
+    else hint = `${whyNoSlot(cur)}.`;
+    toggle("slot3", "3RD SLOT", cur.slot3, "Has the bonus mod slot from a major quest");
+    if (rules.startOne && rec && rec.kind === "TOWER") toggle("start", "STARTING TOWER", cur.start, "Starting towers hold one mod on this level");
+    if (rec && rec.isCursed) toggle("one", "ONE-SLOT CURSE", cur.one, "Its curse leaves it one mod slot");
+    button("gone", "GONE", `Destroyed or deleted in the game. It stays in your words made.${rules.back ? " Its mods come back to you on this level." : ""}`);
+  }
+  button("remove", "REMOVE", "Added by mistake: take the word off your list");
+  return `<div class="b-row b-actions"><b class="small">${name}</b>${acts.join("")}${hint ? `<span class="small muted">${hint}</span>` : ""}</div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Changing it
+// ---------------------------------------------------------------------------
+/** Mods moved or slots changed: the words are the same, but what matches is not. */
+function boardChanged() {
+  saveRun();
+  renderBoard();
+  renderQuestCounts();
+  refreshSemantic();
+}
+function placeMod(mod, b) {
+  if (!freeSlots(b)) return toast(whyNoSlot(b), "err");
+  mod.on = b.id;
+  // Keep a picked building picked while it can take another mod.
+  if (boardPick === mod.id || !freeSlots(b) || !looseMods().length) boardPick = 0;
+  boardChanged();
+}
+function boardClick(id) {
+  const item = boardItem(id), cur = boardItem(boardPick);
+  if (!item) return;
+  if (cur && cur !== item) {
+    const mod = isModWord(cur.w), other = isModWord(item.w);
+    if (mod && !other && cur.on !== item.id) return placeMod(cur, item);
+    if (!mod && other && !item.on) return placeMod(item, cur);
+  }
+  boardPick = boardPick === id ? 0 : id;
+  renderBoard();
+}
+function boardAction(act) {
+  const cur = boardItem(boardPick), run = state.run;
+  if (!cur) return;
+  if (act === "slot3" || act === "start" || act === "one") { cur[act] = !cur[act]; return boardChanged(); }
+  if (act === "unplace") { cur.on = 0; return boardChanged(); }
+  const mods = modsOn(cur);
+  boardPick = 0;
+  if (act === "gone") {
+    cur.gone = true;
+    for (const m of mods) if (slotRules().back) m.on = 0; else m.gone = true;
+    return boardChanged();
+  }
+  // remove
+  for (const m of run.made) if (m.on === cur.id) { m.on = 0; m.gone = false; }
+  run.made = run.made.filter((m) => m !== cur);
+  madeWordsChanged();
+}
+function bindBoard() {
+  let sure = 0;
+  const clear = $("btn-made-clear"), calm = () => { clearTimeout(sure); sure = 0; clear.textContent = "CLEAR"; };
+  $("board").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.item) return boardClick(+b.dataset.item);
+    if (b.dataset.act) return boardAction(b.dataset.act);
+    const back = boardItem(+b.dataset.back);
+    if (!back) return;
+    back.gone = false;
+    for (const m of state.run.made) if (m.on === back.id) m.gone = false;
+    boardChanged();
+  });
+  // Clearing loses every placement, so it takes a second click.
+  clear.addEventListener("click", () => {
+    if (!sure) { clear.textContent = "CLEAR ALL?"; sure = setTimeout(calm, 4000); return; }
+    calm();
+    state.run.made = [];
+    madeWordsChanged();
+  });
+}

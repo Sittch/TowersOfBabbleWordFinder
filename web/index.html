@@ -58,12 +58,12 @@
       <div id="quest-boosts" class="quest-boosts" hidden></div>
       <div id="quest-slots" class="quest-slots"></div>
       <div id="made-row" class="made-row">
-        <span class="lbl-row"><span class="field-lbl">Words made</span><button type="button" class="tip-btn" data-tip="Words you have made on this level only, not words from your game save. USE adds to it, or type them here.&#10;&#10;Words below that get a semantic bonus with one of them are tagged ⚭: mods that suit a building you made, and buildings that suit a mod you made.&#10;&#10;Some level restrictions (different first letters, unique lengths, used-up letters) also depend on this list." aria-label="Words made: what this is for">?</button></span>
+        <span class="lbl-row"><span class="field-lbl">Words made</span><button type="button" class="tip-btn" data-tip="Words you have made on this level only, not words from your game save. USE adds to it, or type them here.&#10;&#10;Click a mod, then a building, to put the mod on it, as you did in the game.&#10;&#10;Words below that get a semantic bonus are tagged ⚭: mods that suit a building with a free slot, and buildings that suit a mod you haven't placed.&#10;&#10;Some level restrictions (different first letters, unique lengths, used-up letters) also depend on this list." aria-label="Words made: what this is for">?</button></span>
         <form id="made-form" class="row nowrap gap-sm" autocomplete="off"><input id="inp-made" class="text-input upper" placeholder="Add words…" spellcheck="false" aria-label="Add words made on this level"><button type="submit" class="mini">ADD</button></form>
-        <span id="made-words" class="made-words"></span>
-        <button type="button" id="btn-sem-only" class="pill toggle small-pill" title="Only list words with a semantic bonus with a word you made" hidden>SEMANTIC MATCHES ONLY</button>
+        <button type="button" id="btn-sem-only" class="pill toggle small-pill" title="Only list words with a semantic bonus with an unplaced mod or a building that has a free slot" hidden>SEMANTIC MATCHES ONLY</button>
         <button type="button" id="btn-made-clear" class="mini ghost" hidden>CLEAR</button>
       </div>
+      <div id="board" class="board" hidden></div>
     </section>
 
     <section class="panel controls" id="controls" hidden>
@@ -271,7 +271,7 @@
         <dt><span class="qflag qt-0">MAJOR</span> <span class="qflag qt-1">Q1</span> <span class="qflag qt-2">Q2</span></dt><dd>Counts toward that quest</dd>
         <dt><span class="cflag">◆ Thorns</span></dt><dd>Has this secret class as soon as you place it</dd>
         <dt><span class="cflag gained">▲ Thorns</span></dt><dd>Only has the class thanks to your upgrades</dd>
-        <dt><span class="sflag">⚭ CASTLE +50%</span></dt><dd>Semantic bonus with a word you made on this level</dd>
+        <dt><span class="sflag">⚭ CASTLE +50%</span></dt><dd>Semantic bonus with a mod you haven't placed, or a building with a free mod slot</dd>
         <dt><span class="nflag">✕ BLOCKED</span></dt><dd>Not allowed by the level's restrictions</dd>
         <dt><span class="used-mark">✓</span></dt><dd>You've used this word before, on any level. Click the check to remove it</dd>
       </dl>
@@ -283,6 +283,7 @@
         <dt>Quests</dt><dd>Level select fills these in, or choose them yourself. <b>✓ DONE</b> adds the reward and, on a selected level, brings up the next minor quest. <b>Only show</b> keeps just the words for the quests you pick. With two or more, switch between <i>ANY</i> and <i>ALL</i>.</dd>
         <dt>Mystery word</dt><dd>Type part of the definition the game shows, then click the matching word.</dd>
         <dt>Words made</dt><dd>Words from this level only. It never includes words from your game save.</dd>
+        <dt>Buildings, mods</dt><dd>Click a mod, then a building, to put it there. Full buildings and placed mods stop showing up in semantic matches, and <b>Fully modded</b> and <b>3 of a kind</b> count themselves. Click a building to mark it as gone or give it a third slot.</dd>
         <dt>New level</dt><dd>Clears your letters, filters, words made, quests and upgrades. Talents, favorites and used-word checks stay.</dd>
       </dl></details>
       <details class="help-sec"><summary>Searching and filters</summary><dl>
@@ -447,6 +448,7 @@
   <script src="solver.js"></script>
   <script src="gamedata.js"></script>
   <script src="extras.js"></script>
+  <script src="board.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

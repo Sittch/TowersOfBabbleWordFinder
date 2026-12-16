@@ -456,10 +456,8 @@ button.used-mark:hover { background: #b71c1c; }
 .restr.word { background: #ede7f6; border-color: #b39ddb; color: #4527a0; }
 .made-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .made-row .text-input { height: 28px; width: 150px; font-size: 12px; padding: 3px 8px; }
-.made-words { display: contents; }
-.made-chip { display: inline-flex; align-items: center; background: #fff; border: 1px solid currentColor; border-radius: 9999px; padding: 0 2px 0 9px; font-size: 11px; font-weight: 700; }
-.made-chip button, .rule-chip button { border: none; background: transparent; cursor: pointer; font: inherit; font-size: 11px; color: var(--muted); padding: 0 6px; line-height: 20px; border-radius: 9999px; }
-.made-chip button:hover, .rule-chip button:hover { background: #dcdcdc; }
+.rule-chip button { border: none; background: transparent; cursor: pointer; font: inherit; font-size: 11px; color: var(--muted); padding: 0 6px; line-height: 20px; border-radius: 9999px; }
+.rule-chip button:hover { background: #dcdcdc; }
 .boost-chip.plain { font: inherit; font-size: 12px; font-weight: 700; padding: 2px 10px; cursor: pointer; color: var(--text); }
 .boost-chip.relic { background: #ede7f6; border-color: #b39ddb; }
 .boost-chip.talent { background: #e3f2fd; border-color: #90caf9; }
@@ -615,3 +613,25 @@ button.used-mark:hover { background: #b71c1c; }
 .qg-tiles { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
 .qg-tiles i { font-style: normal; font-size: 11px; font-weight: 800; min-width: 18px; line-height: 18px; text-align: center; background: #f1e4c3; border: 1px solid #cdb886; border-radius: 3px; }
 @media (max-width: 640px) { .qg-groups { columns: 1; } }
+
+/* Your board: buildings with their mod slots */
+.board { display: flex; flex-direction: column; gap: 8px; }
+.b-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.b-row > .field-lbl { margin-right: 2px; }
+.b-card { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: 100%; background: #fff; border: 1.5px solid currentColor; border-radius: 8px; padding: 3px 4px; }
+.b-name, .b-mod, .b-slot { font: inherit; font-size: 12px; font-weight: 800; height: 26px; border-radius: 5px; cursor: pointer; }
+.b-name { border: none; background: transparent; color: inherit; padding: 0 5px; }
+.b-mod { display: inline-flex; align-items: center; gap: 4px; background: #fdeef6; border: 1.5px solid var(--mod); color: #a0286c; padding: 0 8px; font-size: 11px; }
+.b-slot { min-width: 30px; padding: 0 6px; background: transparent; border: 1.5px dashed #9e9e9e; color: #1b5e20; }
+.b-name:hover, .b-slot:hover { background: #eeeeee; }
+.b-mod:hover { background: #fadcec; }
+.b-pct { font-size: 10px; color: #00594f; white-space: nowrap; }
+.b-card.full { background: #f0f0f0; }
+.b-card.picked { box-shadow: 0 0 0 2.5px #1b1b1b; }
+.b-mod.picked { background: #a0286c; color: #fff; border-color: #a0286c; }
+.b-mod.picked .b-pct { color: #fff; }
+.b-card.fits .b-slot, .b-mod.fits { border: 1.5px solid #2e7d32; background: #e8f5e9; }
+.b-card.bonus { box-shadow: 0 0 0 2.5px #2e7d32; }
+.b-card.dim { opacity: .5; }
+.b-actions { background: #e6e6e6; border-radius: 8px; padding: 6px 10px; }
+@media (max-width: 640px) { .b-name, .b-mod, .b-slot { height: 32px; } }

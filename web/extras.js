@@ -11,7 +11,7 @@ const HIDE_KEY = "tob-word-finder:hidden";
 const MAX_HARVEST = 6; // GameController.HarvestUpgCosts
 
 const emptyRun = () => ({
-  level: null, levelFilter: true, starterOnly: false, claimed: 0, cursor: 2, words: [], semOnly: false,
+  level: null, levelFilter: true, starterOnly: false, claimed: 0, cursor: 2, made: [], semOnly: false,
   harvest: 0, relics: [], talentsOn: false, talents: TALENT_ROWS.map(() => -1), diligent: 0,
 });
 
@@ -27,7 +27,7 @@ function loadRun() {
   run.semOnly = !!raw.semOnly;
   run.claimed = int(raw.claimed, 0, 999);
   run.cursor = int(raw.cursor ?? 2, 0, 9999);
-  if (Array.isArray(raw.words)) run.words = raw.words.filter((w) => typeof w === "string" && /^[a-z]+$/.test(w));
+  run.made = readMade(raw);
   run.harvest = int(raw.harvest, 0, MAX_HARVEST);
   const known = new Set(RELICS.map((r) => r[0]));
   if (Array.isArray(raw.relics)) run.relics = [...new Set(raw.relics)].filter((r) => known.has(r));
@@ -36,7 +36,7 @@ function loadRun() {
   run.diligent = int(raw.diligent, 0, DILIGENT_PCT.length - 1);
   return run;
 }
-function saveRun() { try { localStorage.setItem(RUN_KEY, JSON.stringify(state.run)); } catch { /* ignore */ } }
+function saveRun() { try { localStorage.setItem(RUN_KEY, JSON.stringify({ ...state.run, words: madeWords() })); } catch { /* ignore */ } }
 
 // ---------------------------------------------------------------------------
 // Show / hide
@@ -365,13 +365,13 @@ function levelRules() {
   }
   return (rulesCache = out);
 }
-const madeRecords = () => state.run.words.map((w) => DB.byWord.get(w)).filter(Boolean);
+const madeRecords = () => madeWords().map((w) => DB.byWord.get(w)).filter(Boolean);
 /** Letters used up on "a letter used N times is never drawn again" levels. */
 function exhaustedLetters() {
   const { exhaust } = levelRules();
   if (!exhaust) return "";
   const n = new Uint16Array(26);
-  for (const w of state.run.words) for (const ch of w) n[ch.charCodeAt(0) - 97]++;
+  for (const w of madeWords()) for (const ch of w) n[ch.charCodeAt(0) - 97]++;
   return [...ALPHABET.toLowerCase()].filter((_, i) => n[i] >= exhaust).join("");
 }
 
@@ -406,7 +406,7 @@ function applyLevelFilters(list, browsing) {
   }
   const starter = run.level && run.starterOnly ? levelRules().starter : [];
   if (starter.length) list = list.filter((r) => r.kind !== "MOD" && starter.every(([, ok]) => ok(r)));
-  if (run.semOnly && run.words.length) list = list.filter((r) => state.sem.has(r.word));
+  if (run.semOnly && run.made.length) list = list.filter((r) => state.sem.has(r.word));
   return list;
 }
 const notAllowedHtml = (r) => {
@@ -420,8 +420,8 @@ const notAllowedHtml = (r) => {
 let semJob = 0;
 /** Map of spellable word -> [[word made, pct]], in both directions (mod on a building, building for a mod). */
 async function refreshSemantic(rerun = true) {
-  const job = ++semJob, words = [...new Set(state.run.words)];
-  if (words.length && DB.semanticState !== "ready") {
+  const job = ++semJob, words = openWords();
+  if (state.run.made.length && DB.semanticState !== "ready") {
     await loadSemantic();
     if (job !== semJob) return;
   }
@@ -454,11 +454,11 @@ function addMadeWords(text) {
   const good = words.filter((w) => DB.byWord.has(w)), bad = words.filter((w) => !DB.byWord.has(w));
   if (bad.length) toast(`Not in the word list: ${bad.slice(0, 5).join(", ").toUpperCase()}`, "err");
   if (!good.length) return;
-  state.run.words.push(...good);
+  addMade(good);
   madeWordsChanged();
 }
 function madeWordsChanged() {
-  if (!state.run.words.length) state.run.semOnly = false;
+  if (!state.run.made.length) state.run.semOnly = false;
   saveRun();
   runSearch(false); // right away for the level rules; again once the semantic matches are known
   refreshSemantic();
@@ -720,7 +720,7 @@ function levelProgress() {
   const run = state.run, out = [], n = (c, one, many = `${one}s`) => { if (c) out.push(`${c} ${c === 1 ? one : many}`); };
   if (run.level) out.push(`Level ${run.level.word.toUpperCase()} and its quests`);
   else n(state.quests.filter((q) => q.kind).length, "quest");
-  n(run.words.length, "word made", "words made");
+  n(run.made.length, "word made", "words made");
   n(Object.keys(state.letterUpgrades).length, "letter upgrade");
   n(run.harvest, "harvest upgrade");
   n(run.relics.length, "relic");
@@ -862,16 +862,13 @@ function renderLevelPanel() {
   el.hidden = !chips.length;
   el.innerHTML = `<span class="field-lbl">Active bonuses</span>${chips.join("")}`;
 
-  $("made-row").hidden = shut && !run.words.length;
+  $("made-row").hidden = shut && !run.made.length;
   $("made-form").hidden = shut;
-  $("made-words").innerHTML = run.words.map((w, i) => {
-    const rec = DB.byWord.get(w);
-    return `<span class="made-chip c-${rec ? rec.meta.cls : "tower"}">${w.toUpperCase()}<button type="button" data-made-remove="${i}" aria-label="Remove ${w}">✕</button></span>`;
-  }).join("");
+  renderBoard();
   const sb = $("btn-sem-only");
-  sb.hidden = !run.words.length || isHidden("semantic");
+  sb.hidden = !run.made.length || isHidden("semantic");
   setToggle(sb, run.semOnly);
-  $("btn-made-clear").hidden = !run.words.length;
+  $("btn-made-clear").hidden = !run.made.length;
 }
 
 // ---------------------------------------------------------------------------
@@ -967,11 +964,6 @@ function bindExtras() {
     runSearch(true);
   });
   $("made-form").addEventListener("submit", (e) => { e.preventDefault(); addMadeWords($("inp-made").value); $("inp-made").value = ""; });
-  $("made-words").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-made-remove]");
-    if (b) { state.run.words.splice(+b.dataset.madeRemove, 1); madeWordsChanged(); }
-  });
-  $("btn-made-clear").addEventListener("click", () => { state.run.words = []; madeWordsChanged(); });
   $("btn-sem-only").addEventListener("click", () => { state.run.semOnly = !state.run.semOnly; saveRun(); runSearch(true); });
   $("sel-class").addEventListener("change", (e) => { state.classFilter = e.target.value; runSearch(true); });
 

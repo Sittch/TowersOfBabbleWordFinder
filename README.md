@@ -13,6 +13,7 @@ A word finder for [Towers of Babble](https://store.steampowered.com/app/4984400/
 - Letter and harvest upgrades, relics, quest rewards and (optionally) talents, included in every word's stats
 - Secret classes tagged, including those a word only reaches with your upgrades
 - Semantic bonuses, with words that match the ones you've already made tagged
+- Your buildings and the mods on them, so semantic matches only use free slots and mods you haven't placed
 - Quest tracking, with the words that count towards each quest tagged
 - Show or hide individual details to avoid spoilers
 - Favorites and used words, saved in your browser

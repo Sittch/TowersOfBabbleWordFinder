@@ -2317,7 +2317,7 @@ async function useWord(word) {
   const copied = await copyText(word);
   state.usedWords.add(word);
   saveUsed();
-  state.run.words.push(word); // words made on this level
+  addMade([word]); // words made on this level
   saveRun();
   refreshSemantic();
   syncControls();
@@ -2814,7 +2814,7 @@ function questSlotHtml(i) {
     <select class="text-input select" data-q="kind" aria-label="${SLOT_NAMES[i]}">${kindOptions(ids, q.kind)}</select>
     ${def && questTitle(def, q) !== def.label ? `<div class="q-title">${escapeHtml(questTitle(def, q))}</div>` : ""}
     ${extra.join("")}
-    ${def ? `<div class="tiny muted">${escapeHtml(def.desc)}${def.board ? " Not decided by words, so no words are flagged." : ""}</div>` : ""}
+    ${def ? `<div class="tiny muted">${escapeHtml(def.desc)}${BOARD_QUESTS[q.kind] ? " Counted from your buildings below." : def.board ? " Not decided by words, so no words are flagged." : ""}</div>` : ""}
   </div>`;
 }
 
@@ -2853,7 +2853,7 @@ const QUEST_GUIDE = [
   [0, "On the map", "Not about single words, so nothing is tagged.", [["HoldWood"], ["HoldOre"], ["HoldCrystal"], ["MineNodes"], ["BuildingsDestroyed"], ["MetaWord8Plus"]]],
   [1, "Find a word that fits", "", [["Word8Plus", "elephant"], ["Word15Score", "quartz"], ["YOnlyVowel", "rhythm"], ["OneConsonant6", "sequoia"], ["QuadLetterWord", "senseless"], ["TripleLetterWords", "banana"], ["TwoPairWords", "balloon"], ["BeginEndSame", "treat"], ["Palindromes", "level"]]],
   [1, "Make one given word", "", [["SpecificWord", "sandwich"], ["DefinitionWord"]]],
-  [1, "On the map", "Not about single words, so nothing is tagged.", [["AllBuildings2Mods"], ["ControlThreeSame"]]],
+  [1, "On the map", "Counted from the buildings and mods you add under Words made.", [["AllBuildings2Mods"], ["ControlThreeSame"]]],
 ];
 const QUEST_SHORT = {
   UseLetterRare: "Rare", UseLetterHigh: "High", UseLetterMid: "Mid", UseLetterCommon: "Common",
@@ -2937,6 +2937,10 @@ function renderQuestCounts() {
     const def = QUEST_KINDS[q.kind];
     const n = state.questCounts[i];
     el.innerHTML = def && !def.board && n !== null ? `${fmtInt(n)}<span class="w"> ${n === 1 ? "word" : "words"}</span>` : "";
+    if (def && BOARD_QUESTS[q.kind] && state.run.made.length) {
+      const have = BOARD_QUESTS[q.kind](), need = q.target || def.target;
+      el.innerHTML = `<span class="${have >= need ? "pos" : ""}">${have} / ${need}</span>`;
+    }
     el.title = el.textContent;
   });
 }
@@ -3053,7 +3057,7 @@ function bindQuestEvents() {
         if (i === 0) state.run.claimed = Math.max(0, state.run.claimed - 1);
         saveRun();
         break;
-      case "mod-slot": q0.reward = "mod"; break;
+      case "mod-slot": q0.reward = "mod"; if (boardBuildings().length) toast("Click the building below, then 3RD SLOT"); break;
       case "reward-reset": q0.reward = ""; break;
       case "add-boost": {
         const key = $("boost-type").value;
@@ -3102,6 +3106,7 @@ function bindQuestEvents() {
 function bindEvents() {
   bindQuestEvents();
   bindExtras();
+  bindBoard();
   $("search-form").addEventListener("submit", (e) => { e.preventDefault(); applyForm(); });
   $("btn-reset").addEventListener("click", resetAll);
 
@@ -3265,7 +3270,7 @@ async function boot() {
   $("results-panel").hidden = false;
   state.applied = formSnapshot();
   runSearch(true);
-  if (state.run.words.length) refreshSemantic();
+  if (state.run.made.length) refreshSemantic();
   $("inp-letters").focus({ preventScroll: true });
 }
 
