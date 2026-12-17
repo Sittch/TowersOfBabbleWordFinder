@@ -111,7 +111,7 @@ function nextClass(r) {
   }
   if (!best) return "";
   const up = (v) => fmtNum(Math.ceil(v * 100 - 1e-6) / 100, 2);
-  return `${best.name} needs ${best.miss.map((p) => (p.key === "harvest_interval" ? `${up(p.short)}s less Harvest Interval` : `${up(p.short)} more ${REQ_NAMES[p.key] || prettyName(p.key)}`)).join(" and ")}`;
+  return `${best.name} needs ${listText(best.miss.map((p) => (p.key === "harvest_interval" ? `${up(p.short)}s less Harvest Interval` : `${up(p.short)} more ${REQ_NAMES[p.key] || prettyName(p.key)}`)))}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -278,7 +278,7 @@ function classPips(r, then) {
   if (!r || isHidden("classes")) return "";
   const n = r.classes.length, plus = then ? then.classes.filter((c) => !r.classes.includes(c)) : [];
   if (!n && !plus.length) return "";
-  const tip = [n ? `Secret classes: ${classNames(r.classes).join(", ")}` : "", plus.length ? `This would add ${classNames(plus).join(", ")}` : ""].filter(Boolean).join("\n");
+  const tip = [n ? `Secret classes: ${classNames(r.classes).join(", ")}` : "", plus.length ? `This would add ${listText(classNames(plus))}` : ""].filter(Boolean).join("\n");
   return `<span class="b-cls${n >= 3 ? " triple" : ""}" title="${escapeHtml(tip)}">${"◆".repeat(n)}${plus.length ? `<b>+${"◆".repeat(plus.length)}</b>` : ""}</span>`;
 }
 function classLine(r) {

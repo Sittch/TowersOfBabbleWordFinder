@@ -320,7 +320,7 @@ function bonusNoteHtml(r) {
   if (run.relics.some((id) => RELICS_IN_STATS.has(id))) parts.push("relics");
   if (run.talentsOn && run.talents.some((p, i) => p >= 0 && TALENT_ROWS[i][p][2])) parts.push("talents");
   if (run.level && Object.keys(levelRules().base).length) parts.push("level restrictions");
-  return parts.length ? `<div class="tiny muted">Stats include your ${parts.join(", ")}.</div>` : "";
+  return parts.length ? `<div class="tiny muted">Stats include your ${listText(parts)}.</div>` : "";
 }
 
 // ---------------------------------------------------------------------------
@@ -425,9 +425,11 @@ function applyLevelFilters(list, browsing) {
   if (run.semOnly && run.made.length) list = list.filter((r) => state.sem.has(r.word));
   return list;
 }
+/** A level rule as shown: the game's text with a comma before the last item of a list. Rules are matched on the original. */
+const descText = (d) => d.replace(/((?:[\w#]+, )+[\w#]+) (and|or) (?=[\w#])/g, "$1, $2 ");
 const notAllowedHtml = (r) => {
   const why = state.run.level && !state.run.levelFilter ? checkWord(r) : "";
-  return why ? `<span class="nflag" title="${escapeHtml(why)}">✕ BLOCKED</span>` : "";
+  return why ? `<span class="nflag" title="${escapeHtml(descText(why))}">✕ BLOCKED</span>` : "";
 };
 
 // ---------------------------------------------------------------------------
@@ -629,12 +631,12 @@ function renderLevelFilters() {
   const groups = new Map();
   LEVELS.templates.forEach((t, i) => { if (LEVELS.counts[i]) { const g = restrictionGroup(t); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(i); } });
   const options = ["Words and letters", "Enemies and waves", "Towers and economy", "Starting loadout"].filter((g) => groups.has(g)).map((g) =>
-    `<optgroup label="${g}">${groups.get(g).sort((a, b) => cmpStr(LEVELS.templates[a], LEVELS.templates[b])).map((i) => `<option value="${i}">${escapeHtml(LEVELS.templates[i])} (${fmtInt(LEVELS.counts[i])})</option>`).join("")}</optgroup>`).join("");
+    `<optgroup label="${g}">${groups.get(g).sort((a, b) => cmpStr(LEVELS.templates[a], LEVELS.templates[b])).map((i) => `<option value="${i}">${escapeHtml(descText(LEVELS.templates[i]))} (${fmtInt(LEVELS.counts[i])})</option>`).join("")}</optgroup>`).join("");
   $("lv-rule").innerHTML = `<option value="">Must have restriction…</option>${options}`;
   $("lv-not").innerHTML = `<option value="">Exclude restriction…</option>${options}`;
   $("lv-rules").innerHTML = lv.rules.map(([id, want, letter], i) => {
     const pick = `<select data-lv-letter="${i}" aria-label="Letter">${opt("", "any letter", letter)}${LEVELS.letters[id].map((l) => opt(l, l, letter)).join("")}</select>`;
-    const text = escapeHtml(LEVELS.templates[id]).split(escapeHtml("'?'")).join(pick);
+    const text = escapeHtml(descText(LEVELS.templates[id])).split(escapeHtml("'?'")).join(pick);
     return `<span class="rule-chip${want ? "" : " not"}"><button type="button" class="rule-mode" data-lv-flip="${i}" title="Switch between must have and exclude">${want ? "MUST HAVE" : "EXCLUDE"}</button><span>${text}</span><button type="button" data-lv-drop="${i}" aria-label="Remove">✕</button></span>`;
   }).join("");
   const chip = (attr, key, label, on, color) => `<button type="button" class="chip${on ? " on" : ""}" data-lv-${attr}="${key}" aria-pressed="${on}" style="background:${on ? color : lighten(color)}">${label}</button>`;
@@ -700,7 +702,7 @@ function searchLevels() {
 const questLabel = ([kind, letter, target]) => questTitle(QUEST_KINDS[kind], { ...emptyQuest(), kind, letter, target });
 const minorLabel = (info, [kind]) => questTitle(QUEST_KINDS[kind], { ...emptyQuest(), kind, goal: info.goal });
 const levelMetaHtml = (info) => `<b style="color:${DIFFICULTY_COLORS[TIERS[info.tier]]}">${TIERS[info.tier]}</b> · ${DISPLAY_WAVES[info.tier]} waves · ${escapeHtml(info.faction)} · ${escapeHtml(info.terrain)}`;
-const restrictionChips = (descs) => descs.map((d) => `<span class="restr${isWordRule(d) ? " word" : ""}">${escapeHtml(d)}</span>`).join("");
+const restrictionChips = (descs) => descs.map((d) => `<span class="restr${isWordRule(d) ? " word" : ""}">${escapeHtml(descText(d))}</span>`).join("");
 
 /** Every stat the word has beyond a plain building, with the ones being filtered on highlighted. */
 function levelStatsHtml(rec) {
@@ -908,7 +910,7 @@ function renderLevelPanel() {
   }
   if (run.talentsOn) run.talents.forEach((p, i) => { if (p >= 0 && TALENT_ROWS[i][p][2]) chips.push(`<button type="button" class="boost-chip plain talent" data-open-tab="talents" title="${escapeHtml(TALENT_ROWS[i][p][1])}">${TALENT_ROWS[i][p][0]}</button>`); });
   const el = $("quest-boosts");
-  el.innerHTML = chips.join("") || `<span class="small muted">Add your letters, harvest, relics, quest rewards and talents so every word shows its real stats.</span>`;
+  el.innerHTML = chips.join("") || `<span class="small muted">Add your letters, harvest, relics, quest rewards, and talents so every word shows its real stats.</span>`;
 
   renderBoard();
   const sb = $("btn-sem-only");
@@ -918,7 +920,7 @@ function renderLevelPanel() {
 }
 
 // ---------------------------------------------------------------------------
-// Upgrades dialog: harvest, relics, quest rewards and talents tabs
+// Upgrades dialog: harvest, relics, quest rewards, and talents tabs
 // ---------------------------------------------------------------------------
 let upgTab = "letters", relicQuery = "";
 function openUpgrades(tab = upgTab) {

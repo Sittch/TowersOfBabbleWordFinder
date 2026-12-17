@@ -42,7 +42,7 @@ const DISPLAY_NAMES = {
   heal_aura: "Heal Aura", armor: "Armor", armor_buff_aura: "Armor Aura",
   crit: "Crit", range: "Range", burn: "Burn", burn_aura: "Burn Aura",
   poison: "Poison", slow: "Slow", slow_aura: "Slow Aura",
-  knockback: "Knockback", stun: "Stun", multishot: "Multi Shot",
+  knockback: "Knockback", stun: "Stun", multishot: "Multishot",
   pierce: "Pierce", armor_shred: "Shred", splash: "Splash", chain: "Chain",
   "res:ore": "Resource Ore", "res:crystal": "Resource Crystal", "res:wood": "Resource Wood",
   harvest_amount: "Harvest Amount", harvest_speed: "Harvest Speed",
@@ -131,6 +131,8 @@ function pyRound(x) {
 /** Python's str.title() after replacing underscores. */
 const titleWords = (s) => s.replace(/[A-Za-z]+/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
 const prettyName = (key) => DISPLAY_NAMES[key] || titleWords(key.replace(/_/g, " "));
+/** "A", "A and B", or "A, B, and C". */
+const listText = (list) => (list.length < 3 ? list.join(" and ") : `${list.slice(0, -1).join(", ")}, and ${list[list.length - 1]}`);
 const titleCase = (s) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 
 function fmtNum(val, decimals = 2) {
@@ -2974,7 +2976,7 @@ const QUEST_HOW = {
   RackClears: "Use every letter on your rack.", ThreeClassBuildings: "Control a building with 3+ secret classes.",
   HoldWood: "Have this much at one time.", HoldOre: "Have this much at one time.", HoldCrystal: "Have this much at one time.",
   Word15Score: "Tile points add up to 14 or more. Upgrades don't count.", SpecificWord: "One of 24 eight-letter words.", DefinitionWord: "Match the definition the game shows. 4 or 5 letters.",
-  YOnlyVowel: "Uses a Y and no A, E, I, O or U.", OneConsonant6: "6+ letters, at most two consonants. Y counts as a vowel.", TripleLetterWords: "The same letter 3 or more times.",
+  YOnlyVowel: "Uses a Y and no A, E, I, O, or U.", OneConsonant6: "6+ letters, at most two consonants. Y counts as a vowel.", TripleLetterWords: "The same letter 3 or more times.",
   QuadLetterWord: "The same letter 4 or more times.", TwoPairWords: "Two different letters, twice each.", BeginEndSame: "Start and end with the same letter.", Palindromes: "Read the same backwards.",
   Word8Plus: "Any word of 8 letters or more.", BuildingsDestroyed: "By the enemy. Deleting them doesn't count.", MineNodes: "Mine resource nodes down to 0.", MetaWord8Plus: "Spelled by your buildings.",
 };
