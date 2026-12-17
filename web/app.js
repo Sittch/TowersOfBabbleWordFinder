@@ -1544,7 +1544,6 @@ const state = {
   levelHidden: 0,
   questOpen: -1, // the quest whose details are open
   boardShut: prefs.boardShut === true, // buildings hidden
-  subFirst: "", // the kind whose own filter was used last
   modOp: "", // "add" or "mult": only mods that change a stat that way
   skipLevelWarning: prefs.skipLevelWarning === true,
   questFilter: new Set(Array.isArray(prefs.questFilter) ? prefs.questFilter.filter((i) => [0, 1, 2].includes(i)) : prefs.questOnly ? [0, 1, 2] : []), // quest slots to filter by
@@ -1698,14 +1697,6 @@ function runSearch(reset = true) {
     if (forB && find.cls && find.sem && !state.groupByLength) matches.sort((a, b) => findBoth(b) - findBoth(a));
     // Words that count for more quests first (stable, so the chosen sort holds within each tier).
     if (picked.length > 1 && !state.questAll && !state.groupByLength) matches.sort((a, b) => questHits.get(b) - questHits.get(a));
-    // Kinds narrowed by a filter of their own (a resource, + ADD, × MULTIPLY) come first, the one picked last on top.
-    // Their stats are on another scale than the other kinds', so they could end up far down the list.
-    const rank = { MOD: op ? 1 : 0, HARVESTER: !forB && !plan && q.effect ? 1 : 0 };
-    if (rank[state.subFirst]) rank[state.subFirst] = 2;
-    if (rank.MOD || rank.HARVESTER) {
-      const way = state.descending ? -1 : 1;
-      matches.sort((a, b) => (state.groupByLength ? way * (a.length - b.length) : 0) || (rank[b.kind] || 0) - (rank[a.kind] || 0));
-    }
   }
   state.matches = matches;
 
@@ -3181,7 +3172,7 @@ function bindEvents() {
     const b = e.target.closest("[data-effect]");
     if (!b) return;
     const v = b.dataset.effect;
-    if (state.effects.has(v)) state.effects.delete(v); else { state.effects.add(v); state.kinds.add("HARVESTER"); state.subFirst = "HARVESTER"; }
+    if (state.effects.has(v)) state.effects.delete(v); else { state.effects.add(v); state.kinds.add("HARVESTER"); }
     savePrefs();
     syncControls();
     state.applied.effect = formSnapshot().effect;
@@ -3205,7 +3196,7 @@ function bindEvents() {
     const b = e.target.closest("[data-op]");
     if (!b) return;
     state.modOp = state.modOp === b.dataset.op ? "" : b.dataset.op;
-    if (state.modOp) { state.kinds.add("MOD"); state.subFirst = "MOD"; }
+    if (state.modOp) state.kinds.add("MOD");
     syncControls(); savePrefs(); updatePending(); runSearch(true);
   });
   $("sel-sort").addEventListener("change", (e) => {
