@@ -112,13 +112,13 @@ function renderBoard() {
       const at = spell.findIndex((s) => s.id === b.id);
       return `<button type="button" class="b-card b-letter c-${rec ? rec.meta.cls : "tower"}${at >= 0 ? " picked" : free.has(b) ? "" : " dim"}" data-item="${b.id}" aria-pressed="${at >= 0}"><b>${name[0]}</b>${name.slice(1)}${at >= 0 ? `<span class="b-at">${at + 1}</span>` : ""}</button>`;
     }
-    const star = b.start || (rules.startOne && rec && rec.kind === "TOWER") ? `<button type="button" class="b-star${b.start ? " on" : ""}" data-star="${b.id}" aria-pressed="${b.start}" aria-label="${name} is a starting building" title="${b.start ? "Starting building" : "Mark as a starting building"}${rules.startOne ? ": starting towers hold one mod on this level" : ""}">${b.start ? "★" : "☆"}</button>` : "";
+    const star = b.start || rules.startOne ? `<button type="button" class="b-star${b.start ? " on" : ""}" data-star="${b.id}" aria-pressed="${b.start}" aria-label="${name} is a starting building" title="${b.start ? "Starting building" : "Mark as a starting building"}${rules.startOne ? (isTowerWord(b.w) ? ": starting towers hold one mod on this level" : ": harvesters keep both mod slots") : ""}">${b.start ? "★" : "☆"}</button>` : "";
     const own = buildingRecord(b), then = fits ? buildingRecord(b, curMod) : null;
     const cls = `b-card c-${rec ? rec.meta.cls : "tower"}${b.id === boardPick ? " picked" : ""}${fits ? " fits" : ""}${bonus ? " bonus" : ""}${curMod && !fits && curMod.on !== b.id ? " dim" : ""}${open ? "" : " full"}${cross ? (cross.on.includes(b.id) ? " inmeta" : " dim") : ""}`;
     return `<div class="${cls}">${star}<button type="button" class="b-name" data-item="${b.id}" aria-pressed="${b.id === boardPick}">${name}</button>${classPips(own, then)}${on.map((m) => modBtn(m, boardSem(m.w, b.w))).join("")}${empty}</div>`;
   }).join("");
   const canAdd = curB && freeSlots(curB, rules) > 0;
-  el.innerHTML = `${builds.length ? `<div class="b-row"><span class="field-lbl">Buildings</span>${cards}</div>${!spell && rules.startOne && builds.some((b) => isTowerWord(b.w)) && !builds.some((b) => b.start) ? `<div class="small b-hint">Starting towers hold one mod on this level. Click ☆ on the ones you started with.</div>` : ""}` : ""}
+  el.innerHTML = `${builds.length ? `<div class="b-row"><span class="field-lbl">Buildings</span>${cards}</div>${!spell && rules.startOne && !builds.some((b) => b.start) ? `<div class="small b-hint">Click ☆ on the buildings you started with. Starting towers hold one mod on this level; harvesters still hold two.</div>` : ""}` : ""}
     ${spell ? spellHtml() : metaRowHtml()}
     ${loose.length && !spell ? `<div class="b-row"><span class="field-lbl">Unplaced mods</span>${loose.map((m) => modBtn(m, canAdd ? boardSem(m.w, curB.w) : 0, canAdd)).join("")}</div>` : ""}
     ${cur ? boardActionsHtml(cur, !!curMod, rules) : metaActionsHtml()}
