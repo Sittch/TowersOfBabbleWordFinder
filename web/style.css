@@ -738,7 +738,6 @@ button.used-mark:hover { background: #b71c1c; }
 .limit-notes[hidden] { display: none; }
 .limit-note { display: flex; gap: 8px; padding: 6px 10px; border: 1px solid #d9a100; border-radius: 6px; background: #fff6d6; color: #4a3600; font-size: 13px; }
 .limit-note.full { border-color: #b71c1c; background: #fdecea; color: #8e1515; }
-.talent-rows ~ .row { margin-top: 8px; }
 
 /* Quest flags beside Results */
 .qf-flag { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px 0 4px; font: inherit; font-size: 12px; font-weight: 700; color: var(--text); background: #fff; border: 2px solid var(--qc); border-radius: 7px; cursor: pointer; }
@@ -747,3 +746,15 @@ button.used-mark:hover { background: #b71c1c; }
 .qf-flag.on .qflag { padding: 1px 2px; color: inherit; }
 .qf-flag:disabled { border-color: #bdbdbd; opacity: .5; cursor: default; }
 @media (max-width: 640px) { .qf-flag { height: 30px; } }
+
+/* Communal talents */
+.com-list { display: flex; flex-direction: column; gap: 6px; }
+.com-row { display: flex; align-items: center; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap; padding: 7px 10px; border: 1px solid #c8c8c8; border-radius: 7px; background: #fff; }
+.com-row.active { border-color: #1565c0; background: #e3f0fe; }
+.com-row.off .com-text { opacity: .55; }
+.com-text { display: flex; flex-direction: column; gap: 1px; flex: 1 1 220px; }
+.com-lvs { display: flex; gap: 4px; flex: none; }
+.com-lv { min-width: 32px; height: 30px; padding: 0 7px; font: inherit; font-size: 12px; font-weight: 700; color: var(--text); background: #f4f4f4; border: 1.5px solid #9a9a9a; border-radius: 6px; cursor: pointer; }
+.com-lv:hover:not(:disabled) { background: #dfeafb; }
+.com-lv.on { color: #fff; background: #1565c0; border-color: #1565c0; }
+.com-lv:disabled { opacity: .4; cursor: default; }

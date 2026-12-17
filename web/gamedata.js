@@ -159,7 +159,15 @@ const TALENT_ROWS = [
   [["INFLUENTIAL", "+40% aura range", null], ["CHARISMATIC", "+25% aura effect", { auraPct: 0.25 }]],
   [["MERCILESS", "+25% tower damage", { dmgPct: 0.25 }], ["VISIONARY", "+2.5 range for all buildings", { range: 2.5 }]],
 ];
-// DILIGENT (communal talent): extra % on minor quest rewards, by level.
-const DILIGENT_PCT = [0, 25, 50, 75, 100, 125];
-// EXPANSIVE (communal talent): extra building limit, by level.
-const EXPANSIVE_ADD = [0, 5, 8, 12, 16, 20];
+// Communal talents (Meta.CommunalTalents): [id, name, effect, amount at levels 1 to 5, what the app does with it].
+// None of them change a building's stats: thorns, burn aura, and poison damage are only raised in combat.
+const COMMUNAL_TALENTS = [
+  ["build_limit", "EXPANSIVE", "+{0} building limit", [5, 8, 12, 16, 20], "Used for the building limit warning"],
+  ["minor_quests", "DILIGENT", "+{0}% stats from minor quests", [25, 50, 75, 100, 125], "Used for minor quest rewards"],
+  ["node_bounty", "BOUNTIFUL", "resource nodes hold +{0}% resources", [10, 15, 20, 25, 30], ""],
+  ["hint_discount", "STUDIOUS", "hints cost {0}% less", [20, 30, 40, 50, 60], ""],
+  ["thorns", "PRICKLY", "+{0}% thorns damage", [50, 100, 150, 200, 250], ""],
+  ["burn_aura", "SCORCHING", "+{0}% burn aura damage", [15, 20, 25, 30, 35], ""],
+  ["poison", "VENOMOUS", "+{0}% poison damage", [10, 13, 16, 20, 25], ""],
+];
+const MAX_COMMUNAL = 5; // picks; the game gives 1 to 5 points

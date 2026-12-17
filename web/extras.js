@@ -12,7 +12,7 @@ const MAX_HARVEST = 6; // GameController.HarvestUpgCosts
 
 const emptyRun = () => ({
   level: null, levelFilter: true, starterOnly: false, claimed: 0, cursor: 2, made: [], meta: [], semOnly: false,
-  harvest: 0, relics: [], talentsOn: false, talents: TALENT_ROWS.map(() => -1), diligent: 0, expansive: 0,
+  harvest: 0, relics: [], talentsOn: false, talents: TALENT_ROWS.map(() => -1), communal: {},
 });
 
 function readStore(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
@@ -34,10 +34,13 @@ function loadRun() {
   if (Array.isArray(raw.relics)) run.relics = [...new Set(raw.relics)].filter((r) => known.has(r));
   run.talentsOn = !!raw.talentsOn;
   if (Array.isArray(raw.talents)) run.talents = TALENT_ROWS.map((row, i) => (row[raw.talents[i]] ? raw.talents[i] : -1));
-  run.diligent = int(raw.diligent, 0, DILIGENT_PCT.length - 1);
-  run.expansive = int(raw.expansive, 0, EXPANSIVE_ADD.length - 1);
+  // Older saves kept two of them apart, and only counted them with permanent talents on.
+  const com = raw.communal && typeof raw.communal === "object" ? raw.communal : raw.talentsOn ? { build_limit: raw.expansive, minor_quests: raw.diligent } : {};
+  for (const [id] of COMMUNAL_TALENTS) { const lv = int(com[id], 0, 5); if (lv && Object.keys(run.communal).length < MAX_COMMUNAL) run.communal[id] = lv; }
   return run;
 }
+/** What a communal talent adds at the level you picked, or 0. */
+const communalValue = (id) => { const lv = state.run.communal[id]; return lv ? COMMUNAL_TALENTS.find((t) => t[0] === id)[3][lv - 1] : 0; };
 function saveRun() { try { localStorage.setItem(RUN_KEY, JSON.stringify({ ...state.run, words: madeWords() })); } catch { /* ignore */ } }
 
 // ---------------------------------------------------------------------------
@@ -770,7 +773,7 @@ async function startLevel(info) {
   if (clearLetters && $("inp-letters").value.trim()) items.push("Your available letters");
   if (items.length && !state.skipLevelWarning && !(await confirmNewLevel(info, items))) return false;
   const keep = state.run;
-  state.run = { ...emptyRun(), levelFilter: keep.levelFilter, talentsOn: keep.talentsOn, talents: keep.talents, diligent: keep.diligent, expansive: keep.expansive, level: info };
+  state.run = { ...emptyRun(), levelFilter: keep.levelFilter, talentsOn: keep.talentsOn, talents: keep.talents, communal: keep.communal, level: info };
   if (clearLetters) {
     clearSearch();
     updateLetterCount();
@@ -813,7 +816,7 @@ function levelQuest(slot) {
 
 // Quests.MinorRewardValue: damage 5 + 1 per 3 quests claimed; the other stats cost-matched to it.
 function minorReward(stat, claimed = state.run.claimed) {
-  const dmg = (5 + Math.floor(claimed / 3)) * (1 + (state.run.talentsOn ? DILIGENT_PCT[state.run.diligent] : 0) / 100);
+  const dmg = (5 + Math.floor(claimed / 3)) * (1 + communalValue("minor_quests") / 100);
   if (stat === "damage") return pyRound(dmg);
   if (stat === "health") return pyRound((dmg * 2) / 0.167);
   return Math.max(0.25, pyRound(((dmg * 2) / (stat === "range" ? 6 : 3)) * 4) / 4);
@@ -910,6 +913,7 @@ function renderLevelPanel() {
     chips.push(`<button type="button" class="boost-chip plain relic" data-open-tab="relics" title="${escapeHtml(r[2])}">${r[1]}</button>`);
   }
   if (run.talentsOn) run.talents.forEach((p, i) => { if (p >= 0 && TALENT_ROWS[i][p][2]) chips.push(`<button type="button" class="boost-chip plain talent" data-open-tab="talents" title="${escapeHtml(TALENT_ROWS[i][p][1])}">${TALENT_ROWS[i][p][0]}</button>`); });
+  for (const [id, name, text, , use] of COMMUNAL_TALENTS) if (use && run.communal[id]) chips.push(`<button type="button" class="boost-chip plain talent" data-open-tab="communal" title="${escapeHtml(text.replace("{0}", communalValue(id)))}">${name}</button>`);
   const el = $("quest-boosts");
   el.innerHTML = chips.join("") || `<span class="small muted">Add your letters, harvest, relics, quest rewards, and talents so every word shows its real stats.</span>`;
 
@@ -935,6 +939,7 @@ function upgradeCounts() {
   return {
     letters: Object.keys(state.letterUpgrades).length, harvest: run.harvest, relics: run.relics.length, rewards: state.boosts.length,
     talents: run.talentsOn ? run.talents.filter((t) => t >= 0).length : 0,
+    communal: Object.keys(run.communal).length,
   };
 }
 function renderBonusTabs() {
@@ -957,10 +962,15 @@ function renderBonusTabs() {
   $("chk-talents").checked = run.talentsOn;
   $("talent-rows").classList.toggle("off", !run.talentsOn);
   $("talent-rows").innerHTML = TALENT_ROWS.map((row, i) => `<div class="talent-row">${row.map(([name, desc, eff], j) => `<button type="button" class="upg-choice${run.talents[i] === j ? " active" : ""}" data-talent="${i}:${j}" aria-pressed="${run.talents[i] === j}"${run.talentsOn ? "" : " disabled"}><b class="small">${name}</b><span class="tiny">${desc}${eff ? "" : ` <span class="muted">(not a word stat)</span>`}</span></button>`).join("")}</div>`).join("");
-  $("sel-diligent").innerHTML = DILIGENT_PCT.map((p, i) => `<option value="${i}"${run.diligent === i ? " selected" : ""}>${i ? `Level ${i}: +${p}%` : "None"}</option>`).join("");
-  $("sel-diligent").disabled = !run.talentsOn;
-  $("sel-expansive").innerHTML = EXPANSIVE_ADD.map((n, i) => `<option value="${i}"${run.expansive === i ? " selected" : ""}>${i ? `Level ${i}: +${n}` : "None"}</option>`).join("");
-  $("sel-expansive").disabled = !run.talentsOn;
+
+  const full = Object.keys(run.communal).length >= MAX_COMMUNAL;
+  $("communal-list").innerHTML = COMMUNAL_TALENTS.map(([id, name, text, at, use]) => {
+    const lv = run.communal[id] || 0, off = !lv && full;
+    const what = text.replace("{0}", lv ? at[lv - 1] : `${at[0]} to ${at[4]}`);
+    const btn = (n) => `<button type="button" class="com-lv${lv === n ? " on" : ""}" data-communal="${id}:${n}" aria-pressed="${lv === n}" aria-label="${name} ${n ? `level ${n}` : "off"}"${n ? ` title="${escapeHtml(text.replace("{0}", at[n - 1]))}"` : ""}${off && n ? " disabled" : ""}>${n || "OFF"}</button>`;
+    return `<div class="com-row${lv ? " active" : ""}${off ? " off" : ""}"><div class="com-text"><b class="small">${name}</b><span class="tiny">${escapeHtml(what)}${use ? ` <span class="in-stats" title="${use}">USED HERE</span>` : ""}</span></div><div class="com-lvs" role="group" aria-label="${name} level">${[0, 1, 2, 3, 4, 5].map(btn).join("")}</div></div>`;
+  }).join("");
+  $("communal-note").textContent = full ? `That's all ${MAX_COMMUNAL} picks. Turn one off to choose another.` : "";
 }
 function clearUpgradeTab() {
   const run = state.run;
@@ -968,7 +978,8 @@ function clearUpgradeTab() {
   if (upgTab === "harvest") run.harvest = 0;
   if (upgTab === "relics") run.relics = [];
   if (upgTab === "rewards") { state.boosts = []; saveBoosts(); }
-  if (upgTab === "talents") { run.talents = TALENT_ROWS.map(() => -1); run.diligent = run.expansive = 0; }
+  if (upgTab === "talents") run.talents = TALENT_ROWS.map(() => -1);
+  if (upgTab === "communal") run.communal = {};
   bonusesChanged();
   renderBonusTabs();
 }
@@ -1079,9 +1090,17 @@ function bindExtras() {
     $("relic-list").scrollTop = top;
   });
   $("chk-talents").addEventListener("change", (e) => { state.run.talentsOn = e.target.checked; bonusesChanged(); renderBonusTabs(); });
-  $("sel-diligent").addEventListener("change", (e) => { state.run.diligent = +e.target.value; bonusesChanged(); });
-  $("sel-expansive").addEventListener("change", (e) => { state.run.expansive = +e.target.value; saveRun(); renderLimits(); });
-  $("limit-notes").addEventListener("click", (e) => { if (e.target.closest("button")) openUpgrades("talents"); });
+  $("communal-list").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-communal]");
+    if (!b) return;
+    const [id, n] = b.dataset.communal.split(":"), key = b.dataset.communal;
+    if (+n) state.run.communal[id] = +n; else delete state.run.communal[id];
+    bonusesChanged();
+    renderBonusTabs();
+    const same = $("communal-list").querySelector(`[data-communal="${key}"]`);
+    if (same) same.focus({ preventScroll: true });
+  });
+  $("limit-notes").addEventListener("click", (e) => { if (e.target.closest("button")) openUpgrades("communal"); });
   $("add-type").innerHTML = GLOBAL_BUFFS.map(([k, label, , sc]) => `<option value="${k}">${escapeHtml(label)} (${SCOPE_TEXT[sc]})</option>`).join("");
   const syncAdd = () => { $("add-val").value = GLOBAL_BUFF_BY_KEY[$("add-type").value][2]; };
   syncAdd();

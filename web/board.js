@@ -102,7 +102,7 @@ function buildLimits() {
   const low = descs.map((d) => /^Your building limit is (\d+)/.exec(d)).find(Boolean);
   const towers = all.filter((b) => isTowerWord(b.w)).length;
   return {
-    built: all.length, max: (low ? +low[1] : 30) + (run.talentsOn ? EXPANSIVE_ADD[run.expansive] : 0),
+    built: all.length, max: (low ? +low[1] : 30) + communalValue("build_limit"),
     towers, harvesters: all.length - towers, capped: descs.some((d) => /^You cannot have more towers than harvesters/.test(d)),
   };
 }
@@ -112,7 +112,7 @@ function renderLimits() {
   const n = (c, one) => `${c} ${one}${c === 1 ? "" : "s"}`;
   if (left <= NEAR_LIMIT) {
     const text = left > 0 ? `Room for ${left} more.` : left === 0 ? "You can't place another until one is gone." : "That's over the limit. Click any you no longer have and mark them GONE.";
-    const ask = state.run.talentsOn && state.run.expansive ? "" : ` <button type="button" class="linkish" title="This communal talent raises the limit. Set its level in Upgrades">Have EXPANSIVE?</button>`;
+    const ask = communalValue("build_limit") ? "" : ` <button type="button" class="linkish" title="This communal talent raises the limit. Set its level in Upgrades">Have EXPANSIVE?</button>`;
     notes.push([left > 0, `<b>${built} / ${max} buildings.</b> ${text}${ask}`]);
   }
   if (capped && spare <= NEAR_LIMIT) {
