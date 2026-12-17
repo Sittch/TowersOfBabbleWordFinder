@@ -807,17 +807,30 @@ class UnitRecord {
     }
   }
 
+  /** What a collapsed card lists: the word's own bonuses, then what only your upgrades give it, then drawbacks. */
+  rankedPreview() {
+    const items = this.defaultPreview(99);
+    if (!this.hasRun && !this.hasLetterUpgrade) return items;
+    const own = new Set(plainRecord(this).defaultPreview(99).filter((x) => x[2] !== "neg").map((x) => x[1]));
+    const rank = (x) => (x[2] === "neg" ? 2 : own.has(x[1]) ? 0 : 1);
+    return items.sort((a, b) => rank(a) - rank(b));
+  }
+
+  /** The stats to show on a collapsed card, and the ones it has no room for. */
   previewStats(priorityKey) {
-    if (this._preview === null) this._preview = this.defaultPreview();
+    if (this._preview === null) this._preview = this.rankedPreview();
+    const cut = (list) => ({ top: list.slice(0, 3), more: list.slice(3) });
     const shown = this._preview.filter((x) => !labelHidden(x[1]));
     if (priorityKey && !["points", "value", "alphabetical", "class"].includes(priorityKey)) {
       const val = this.statValue(priorityKey);
       if (val !== null && val !== undefined) {
         const item = this.formatPriority(priorityKey, val);
-        return [item, ...shown.filter((x) => x[1] !== item[1])].slice(0, 3);
+        // A mod can both add to and multiply a stat, so only drop the one that moved to the front.
+        const same = shown.findIndex((x) => x[1] === item[1] && x[0] === item[0]), at = same >= 0 ? same : shown.findIndex((x) => x[1] === item[1]);
+        return cut([item, ...shown.filter((x, i) => i !== at)]);
       }
     }
-    return shown.slice(0, 3);
+    return cut(shown);
   }
 
   formatPriority(key, val) {
@@ -870,7 +883,7 @@ class UnitRecord {
     }
   }
 
-  /** max: how many stats a harvester needs before its lesser ones are left out. */
+  /** Every stat that differs from a plain building. max: how many a harvester needs before its lesser ones are left out. */
   defaultPreview(max = 3) {
     const items = [];
     if (this.kind === "TOWER") {
@@ -1962,9 +1975,10 @@ const usedMark = (rec) => (hasUsedWords() && state.usedWords.has(rec.word) ? `<b
 function unitHeaderHtml(rec, { chevron, preview, open }) {
   const m = rec.meta;
   const fav = state.favorites.has(rec.word);
-  const previewHtml = preview && preview.length && !isHidden("preview")
-    ? `<div class="preview"${open ? " hidden" : ""}>${preview.map(([v, l, t], i) =>
-      `${i ? '<span class="dot">·</span>' : ""}<span><span class="${t}">${escapeHtml(v)}</span>${l ? ` ${escapeHtml(l)}` : ""}</span>`).join("")}</div>`
+  const previewHtml = preview && preview.top.length && !isHidden("preview")
+    ? `<div class="preview"${open ? " hidden" : ""}>${preview.top.map(([v, l, t], i) =>
+      `${i ? '<span class="dot">·</span>' : ""}<span><span class="${t}">${escapeHtml(v)}</span>${l ? ` ${escapeHtml(l)}` : ""}</span>`).join("")}${preview.more.length
+      ? `<span class="more-stats" title="${escapeHtml(`Also: ${preview.more.map(([v, l]) => `${v} ${l}`.trim()).join(", ")}`)}">${preview.more.length} more ▾</span>` : ""}</div>`
     : "";
   return `<div class="unit-top">
       <div class="unit-left">

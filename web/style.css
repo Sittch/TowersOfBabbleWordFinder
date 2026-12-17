@@ -194,6 +194,8 @@ hr { border: none; border-top: 1px solid #c8c8c8; margin: 0; width: 100%; }
 .heart.on { color: var(--orange); }
 .preview { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding-left: 30px; font-size: 12px; }
 .preview .dot { color: #777; }
+.more-stats { padding: 0 7px; border: 1px solid #a9b8d4; border-radius: 9px; background: #e6eefb; color: #24468f; font-size: 11px; font-weight: 700; line-height: 16px; white-space: nowrap; }
+.unit:hover .more-stats { background: #cfdffa; }
 .unit-right { display: flex; align-items: flex-start; gap: 8px; flex: none; }
 .actions { display: flex; gap: 6px; padding-top: 2px; }
 .mini {
