@@ -103,6 +103,8 @@ static class ExtractLevels
         var descIx = new Dictionary<string, int>(); var descs = new List<string>();
         var ruleOf = new Dictionary<string, string>();
         var body = new MemoryStream(); var w = new BinaryWriter(body);
+        // Exact chance of the "#% of drawn tiles become" rule on Void levels, whose starting letters are fixed (the text is rounded).
+        var curse = new List<string>(); FieldInfo diffF = lmT.GetField("Difficulty", F), curseF = lmT.GetField("CurseChance", F);
         cacheT.SetValue(null, false);
         foreach (string word in words)
         {
@@ -112,6 +114,8 @@ static class ExtractLevels
             seedWord.SetValue(null, up); ctxSeed.SetValue(null, seed);
             cacheF.SetValue(null, lm); cacheW.SetValue(null, up); has.SetValue(null, true);
             var ds = ((IEnumerable)descF.GetValue(lm)).Cast<string>().ToList();
+            float cc = (float)curseF.GetValue(lm);
+            if (cc > 0 && diffF.GetValue(lm).ToString() == "Void") curse.Add(Esc(word) + ":" + ((double)cc).ToString("R", System.Globalization.CultureInfo.InvariantCulture));
             w.Write((byte)ds.Count);
             foreach (string d in ds)
             {
@@ -161,7 +165,7 @@ static class ExtractLevels
             w.Write(goal); w.Write(myst); w.Write((byte)seq.Count); w.Write(seq.ToArray());
         }
         string json = "{\"version\":2,\"factions\":" + Arr(names(facT)) + ",\"terrains\":" + Arr(names(terM.ReturnType)) + ",\"count\":" + words.Length + ",\"descs\":" + Arr(descs) + ",\"majors\":" + Arr(majorNames) + ",\"minors\":" + Arr(minorNames)
-            + ",\"goals\":" + Arr(goals) + ",\"mystery\":" + Arr(pool) + ",\"words\":" + Esc(string.Join(" ", words)) + "}";
+            + ",\"goals\":" + Arr(goals) + ",\"mystery\":" + Arr(pool) + ",\"curse\":{" + string.Join(",", curse) + "},\"words\":" + Esc(string.Join(" ", words)) + "}";
         byte[] j = Encoding.UTF8.GetBytes(json);
         var o = new MemoryStream(); var ow = new BinaryWriter(o);
         ow.Write(Encoding.ASCII.GetBytes("TOBL")); ow.Write(j.Length); ow.Write(j); ow.Write(body.ToArray());

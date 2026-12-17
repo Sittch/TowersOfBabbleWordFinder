@@ -12,7 +12,7 @@ const SECRET_CLASSES = [
   ["shatter", "Shatter", "T", [["stun", 25.0], ["knockback", 5.0]], "deals 250% extra damage to slowed enemies"],
   ["dizzy", "Dizzy", "T", [["multishot", 4.0], ["slow", 125.0]], "enemies hit briefly walk in a random direction and do not attack (bosses and minibosses immune)"],
   ["aurabot", "Aurabot", "B", [["dmg_buff_aura", 4.0], ["firerate_buff_aura", 4.0]], "increase the range of all auras on this building by 66%"],
-  ["sniper", "Sniper", "T", [["armor_shred", 10.0], ["pierce", 4.0]], "deals 100% extra damage to elites, minibosses and bosses"],
+  ["sniper", "Sniper", "T", [["armor_shred", 10.0], ["pierce", 4.0]], "deals 100% extra damage to elites, minibosses, and bosses"],
   ["specialist", "Specialist", "T", [["chain", 2.0], ["multishot", 2.0], ["splash", 2.0]], "gains up to 100% faster attack speed depending on the number of alive enemies"],
   ["immortal", "Immortal", "B", [["heal_aura", 3.0], ["armor", 8.0], ["max_hp", 300.0]], "takes 66% less damage from minibosses and bosses"],
   ["clapback", "Clapback", "T", [["knockback", 5.0], ["max_hp", 400.0]], "the first time each wave this tower falls to 50% HP, it knocks back all nearby non-boss enemies"],
@@ -35,7 +35,7 @@ const RELICS = [
   ["eccentricity", "ECCENTRICITY", "towers deal more damage the more their name differs from your other towers' names — up to +150% if none of its letters appear in another tower"],
   ["uniformity", "UNIFORMITY", "towers deal 50% more damage for each other identical tower you have placed"],
   ["sadomasochism", "SADOMASOCHISM", "towers permanently deal 8% more damage for every 50 HP they have lost"],
-  ["ending", "ENDING", "towers deal 50% more damage for each X, Y or Z in their name"],
+  ["ending", "ENDING", "towers deal 50% more damage for each X, Y, or Z in their name"],
   ["aural", "AURAL", "your auras are 50% more effective (does not increase aura range)"],
   ["renewable", "RENEWABLE", "harvesters have a 40% chance not to consume the resource node on harvest. This chance scales with the harvester's bonus HP, up to 75%"],
   ["frugal", "FRUGAL", "whenever you delete a building, half its letters + 1 (chosen at random) return to your rack"],
@@ -65,14 +65,14 @@ const RELICS = [
   ["solo", "SOLO", "your top damaging tower each wave gains a temporary 40% damage bonus for the next wave"],
   ["chained", "CHAINED", "your towers with at least 1 CHAIN chain to an extra 2 mobs"],
   ["multiball", "MULTIBALL", "your towers with at least 2 MULTISHOT multishot an extra 2 mobs"],
-  ["honest", "HONEST", "your towers with no CHAIN, MULTISHOT, PIERCE or SPLASH deal an additional 200% damage"],
+  ["honest", "HONEST", "your towers with no CHAIN, MULTISHOT, PIERCE, or SPLASH deal an additional 200% damage"],
   ["ancient", "ANCIENT", "your towers deal 10% additional damage per relic you own"],
   ["elitist", "ANTI-ELITIST", "your towers deal 50% additional damage to bosses and minibosses"],
   ["harvesting", "HARVESTING", "your harvesters harvest 65% faster"],
   ["bountiful", "BOUNTIFUL", "your harvesters gain +3 harvest amount"],
   ["saved", "SAVED", "for each 10 health your tower recovers from any source of healing, it permanently gains 2 HP"],
   ["unburdened", "UNBURDENED", "towers with no mods on them gain an additional 200% attack speed"],
-  ["duration", "DURATION", "your slow, poison and stun effects last twice as long"],
+  ["duration", "DURATION", "your slow, poison, and stun effects last twice as long"],
   ["synergistic", "SYNERGISTIC", "your towers gain +5% damage for each individual aura affecting them"],
   ["resurrected", "RESURRECTED", "your first tower that dies each wave comes back to life at the end of the wave in the same position and gains permanent +35% HP and +25% damage"],
   ["ramping", "RAMPING", "your towers deal an additional 2% damage for each second that has passed in the wave, starting 30 seconds in"],
@@ -88,7 +88,7 @@ const RELICS = [
   ["bling", "BLING", "whenever you make a tower or modifier that consists only of crystal upgraded letters, its specials all permanently have +100% value"],
   ["stunning", "STUNNING", "your towers deal 150% more damage to stunned enemies"],
   ["exe", "EXE", "your buildings gain an additional +2x from 2x bonus squares"],
-  ["proximite", "PROXIMATE", "your buildings directly North, South, East and West of a 2x bonus square are also affected by its bonus"],
+  ["proximite", "PROXIMATE", "your buildings directly North, South, East, and West of a 2x bonus square are also affected by its bonus"],
   ["bonus", "BONUS", "your buildings affected by a 2x bonus square also gain +100% damage"],
   ["excited", "EXCITED", "your harvesters gain +25% harvesting speed for each resource node within their range"],
   ["clutch", "CLUTCH", "your first tower to reach 10% HP each wave becomes invincible for 8 seconds"],
@@ -129,9 +129,9 @@ const RELICS = [
   ["fetid", "FETID", "enemies that die to a poison tick explode, dealing that tick's damage to enemies around them"],
   ["wildfire", "WILDFIRE", "burn auras on buildings with crit can critically strike, with the building's own crit chance and multiplier"],
   ["flashpoint", "FLASHPOINT", "your slow auras also burn at 40% of their value, and your burn auras also slow at 40% of theirs"],
-  ["superstar", "SUPERSTAR", "armor aura, damage aura and attack speed aura are twice as effective but only affect last wave's top-damaging tower"],
+  ["superstar", "SUPERSTAR", "armor aura, damage aura, and attack speed aura are twice as effective but only affect last wave's top-damaging tower"],
   ["quicksand", "QUICKSAND", "your slow auras apply that building's poison value to enemies inside every 2 seconds"],
-  ["revolution", "REVOLUTION", "your towers with no pierce, multishot, chain or splash attack as if they had 1 in each"],
+  ["revolution", "REVOLUTION", "your towers with no pierce, multishot, chain, or splash attack as if they had 1 in each"],
   ["nomadic", "NOMADIC", "move your harvesters whenever you want"],
   ["slayer", "SLAYER", "every time a boss or a miniboss dies your towers gain +25% damage for the rest of the round"],
   ["cursed", "OBSCENE", "the effect of curse is doubled"],
@@ -159,5 +159,15 @@ const TALENT_ROWS = [
   [["INFLUENTIAL", "+40% aura range", null], ["CHARISMATIC", "+25% aura effect", { auraPct: 0.25 }]],
   [["MERCILESS", "+25% tower damage", { dmgPct: 0.25 }], ["VISIONARY", "+2.5 range for all buildings", { range: 2.5 }]],
 ];
-// DILIGENT (communal talent): extra % on minor quest rewards, by level.
-const DILIGENT_PCT = [0, 25, 50, 75, 100, 125];
+// Communal talents (Meta.CommunalTalents): [id, name, effect, amount at levels 1 to 5, what the app does with it].
+// None of them change a building's stats: thorns, burn aura, and poison damage are only raised in combat.
+const COMMUNAL_TALENTS = [
+  ["build_limit", "EXPANSIVE", "+{0} building limit", [5, 8, 12, 16, 20], "Used for the building limit warning"],
+  ["minor_quests", "DILIGENT", "+{0}% stats from minor quests", [25, 50, 75, 100, 125], "Used for minor quest rewards"],
+  ["node_bounty", "BOUNTIFUL", "resource nodes hold +{0}% resources", [10, 15, 20, 25, 30], ""],
+  ["hint_discount", "STUDIOUS", "hints cost {0}% less", [20, 30, 40, 50, 60], ""],
+  ["thorns", "PRICKLY", "+{0}% thorns damage", [50, 100, 150, 200, 250], ""],
+  ["burn_aura", "SCORCHING", "+{0}% burn aura damage", [15, 20, 25, 30, 35], ""],
+  ["poison", "VENOMOUS", "+{0}% poison damage", [10, 13, 16, 20, 25], ""],
+];
+const MAX_COMMUNAL = 5; // picks; the game gives 1 to 5 points

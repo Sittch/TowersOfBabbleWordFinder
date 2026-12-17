@@ -11,8 +11,8 @@ const HIDE_KEY = "tob-word-finder:hidden";
 const MAX_HARVEST = 6; // GameController.HarvestUpgCosts
 
 const emptyRun = () => ({
-  level: null, levelFilter: true, starterOnly: false, claimed: 0, cursor: 2, made: [], semOnly: false,
-  harvest: 0, relics: [], talentsOn: false, talents: TALENT_ROWS.map(() => -1), diligent: 0,
+  level: null, levelFilter: true, starterOnly: false, claimed: 0, cursor: 2, made: [], meta: [], semOnly: false,
+  harvest: 0, relics: [], rerolls: [], talentsOn: false, talents: TALENT_ROWS.map(() => -1), communal: {},
 });
 
 function readStore(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
@@ -28,14 +28,20 @@ function loadRun() {
   run.claimed = int(raw.claimed, 0, 999);
   run.cursor = int(raw.cursor ?? 2, 0, 9999);
   run.made = readMade(raw);
+  run.meta = readMeta(raw.meta, run.made);
   run.harvest = int(raw.harvest, 0, MAX_HARVEST);
   const known = new Set(RELICS.map((r) => r[0]));
   if (Array.isArray(raw.relics)) run.relics = [...new Set(raw.relics)].filter((r) => known.has(r));
+  if (Array.isArray(raw.rerolls)) run.rerolls = raw.rerolls.filter((n) => Number.isInteger(n) && n >= 0);
   run.talentsOn = !!raw.talentsOn;
   if (Array.isArray(raw.talents)) run.talents = TALENT_ROWS.map((row, i) => (row[raw.talents[i]] ? raw.talents[i] : -1));
-  run.diligent = int(raw.diligent, 0, DILIGENT_PCT.length - 1);
+  // Older saves kept two of them apart, and only counted them with permanent talents on.
+  const com = raw.communal && typeof raw.communal === "object" ? raw.communal : raw.talentsOn ? { build_limit: raw.expansive, minor_quests: raw.diligent } : {};
+  for (const [id] of COMMUNAL_TALENTS) { const lv = int(com[id], 0, 5); if (lv && Object.keys(run.communal).length < MAX_COMMUNAL) run.communal[id] = lv; }
   return run;
 }
+/** What a communal talent adds at the level you picked, or 0. */
+const communalValue = (id) => { const lv = state.run.communal[id]; return lv ? COMMUNAL_TALENTS.find((t) => t[0] === id)[3][lv - 1] : 0; };
 function saveRun() { try { localStorage.setItem(RUN_KEY, JSON.stringify({ ...state.run, words: madeWords() })); } catch { /* ignore */ } }
 
 // ---------------------------------------------------------------------------
@@ -100,7 +106,7 @@ const TOWER_ONLY = new Set(["splash", "poison", "chain", "multishot", "pierce", 
 const SHOT_SPECIALS = ["pierce", "multishot", "chain", "splash"];
 
 /** Everything that changes stats right now, or null when nothing does. */
-function runContext() {
+function runContext(always = false) {
   const run = state.run, c = {
     flat: {}, specials: new Map(), relics: new Set(run.relics), wood: run.harvest,
     dmg: 0, dmgPct: 0, atkPct: 0, harvPct: 0, auraPct: 0, range: 0, harvest: 0, base: {},
@@ -116,20 +122,21 @@ function runContext() {
   if (run.level) c.base = levelRules().base;
   const live = state.boosts.length || c.wood || run.relics.length || Object.keys(c.base).length
     || c.dmg || c.dmgPct || c.atkPct || c.harvPct || c.auraPct || c.range || c.harvest;
-  return live ? c : null;
+  return live || always ? c : null;
 }
 
 const countIn = (word, set) => { let n = 0; for (const ch of word) if (set.includes(ch)) n++; return n; };
 const letterPts = (ch) => SCRABBLE_POINTS[ch] || 0;
 const noVowels = (w) => !/[aeiou]/.test(w);
 
-function applyRunBonuses(r, c) {
+/** x: what is on one placed building (see buildingExtras), or nothing for a new one. */
+function applyRunBonuses(r, c, x = null, letters = DB.activeUpgrades) {
   if (!r._snapshot) r._snapshot = SNAPSHOT_FIELDS.map((f) => r[f]);
   r.hasRun = true;
   r._preview = null;
   const has = (id) => c.relics.has(id), w = r.word;
   const own = (f) => r._snapshot[SNAPSHOT_FIELDS.indexOf(f)];
-  const allUpgraded = has("bling") && [...w].every((ch) => ch in DB.activeUpgrades);
+  const allUpgraded = has("bling") && [...w].every((ch) => ch in letters);
 
   if (r.kind === "MOD") {
     const basic = has("basic") && [...w].every((ch) => letterPts(ch) <= 1) ? 2.5 : 1;
@@ -146,10 +153,13 @@ function applyRunBonuses(r, c) {
   }
 
   const tower = r.kind === "TOWER", flat = (k) => c.flat[k] || 0;
+  const plus = (k) => (x && x.add[k]) || 0, times = (k) => (x && x.mult[k]) || 1, sem = 1 + (x ? x.sem : 0);
+  const grow = (k, v) => (v + plus(k)) * times(k) - v; // mods and meta words on a stat that later bonuses aren't multiplied with
   // Specials
   const m = new Map();
   for (const [k, v] of r.specials) m.set(k, (m.get(k) || 0) + v);
   for (const [k, v] of c.specials) m.set(k, (m.get(k) || 0) + v);
+  if (x) for (const [k, v] of Object.entries(x.grant)) m.set(k, (m.get(k) || 0) + v);
   const val = (k) => m.get(k) || 0;
   const scale = (f) => { for (const [k, v] of m) m.set(k, v * f); };
   if (c.auraPct) for (const [k, v] of m) if (AURAS.has(k)) m.set(k, v * (1 + c.auraPct));
@@ -168,8 +178,9 @@ function applyRunBonuses(r, c) {
   const D = tower ? T : H;
 
   // Health and armor feed each other (PLATED, then CALLOUSED)
-  const armorFlat = (r.armor ?? 0) + flat("armor") + (tower && has("armored") ? 10 : 0);
+  const armorFlat = (r.armor ?? 0) + grow("armor", own("armor") ?? 0) + flat("armor") + (tower && has("armored") ? 10 : 0);
   let hp = (r.health ?? D.health) + flat("health") + (c.base.health ? base1("health", D.health) : 0);
+  hp += grow("toughness", (own("health") ?? D.health) + (c.base.health ? base1("health", D.health) : 0));
   if (tower && has("tough")) hp *= 1.5;
   if (has("plated")) hp += Math.max(0, armorFlat) * 20;
   hp = Math.max(1, hp);
@@ -184,13 +195,16 @@ function applyRunBonuses(r, c) {
     let range = (r.range ?? T.range) + flat("range") + c.range + (has("farsighted") ? 5 : 0)
       + (has("sniper") ? Math.min(30, val("armor_shred") / 5) : 0);
     if (c.base.range) range += base1("range", T.range);
+    range = (range + plus("range") + plus("harvest_range")) * times("range") * times("harvest_range");
     let spd = (r.attackSpeed ?? T.attackSpeed) + flat("attack_speed") + (has("minted") ? 4 : 0) + (has("slick") ? val("slow") / 40 : 0);
-    spd *= (1 + c.atkPct) * fancy * (has("unburdened") ? 3 : 1);
+    spd = (spd + plus("attack_speed")) * times("attack_speed");
+    spd *= (1 + c.atkPct) * fancy * (has("unburdened") && !(x && x.mods) ? 3 : 1);
     let dmg = (r.damage ?? T.damage) + flat("damage") + c.dmg + (c.base.damage ? base1("damage", T.damage) : 0);
     if (has("sharpened")) dmg += 20;
     if (has("focused")) dmg += 35 * val("splash");
     if (has("longshot") && range > 8) dmg += range * 3;
     if (has("frenzied") && spd >= 8) dmg += spd * 3;
+    dmg = (dmg + plus("damage")) * times("damage") * sem;
     dmg *= 1 + c.dmgPct;
     if (has("ending")) dmg *= 1 + 0.5 * countIn(w, "xyz");
     if (has("quirky")) dmg *= 1 + 0.66 * countIn(w, "qk");
@@ -208,10 +222,12 @@ function applyRunBonuses(r, c) {
     mark("armor", r.armor > TOWER_ARM_POS);
     mark("dps", r.dps > TOWER_DPS_POS);
   } else {
-    const range = (r.harvestRange ?? H.harvestRange) + flat("range") + c.range + (has("sprawling") ? 10 : 0) + (has("farsighted") ? 5 : 0);
-    let amt = Math.max(0, (r.harvestAmount ?? H.harvestAmount) + flat("harvest_amount") + c.wood + c.harvest + (has("bountiful") ? 3 : 0));
+    const range = ((r.harvestRange ?? H.harvestRange) + flat("range") + c.range + (has("sprawling") ? 10 : 0) + (has("farsighted") ? 5 : 0)
+      + plus("range") + plus("harvest_range")) * times("range") * times("harvest_range");
+    let amt = Math.max(0, (r.harvestAmount ?? H.harvestAmount) + flat("harvest_amount") + c.wood + c.harvest + (has("bountiful") ? 3 : 0) + plus("harvest_amount")) * times("harvest_amount") * sem;
     if (has("myrrh") && noVowels(w)) amt *= 3;
-    const int = Math.max(0.3, (r.harvestInterval ?? H.harvestInterval) - flat("harvest_interval"))
+    const int = Math.max(0.3, (r.harvestInterval ?? H.harvestInterval) - flat("harvest_interval") - plus("harvest_reduce"))
+      / (1 + (x ? x.harvAdd * 1.2 : 0)) / (x ? x.harvMult : 1)
       / ((1 + c.harvPct) * fancy * (has("harvesting") ? 1.65 : 1));
     Object.assign(r, { harvestRange: range, harvestAmount: amt, harvestInterval: int, harvestSpeed: 1 / int, harvestRate: amt / int });
     mark("range", range > HARV_RNG_POS);
@@ -260,18 +276,21 @@ function classesOf(r, reqScale = 1) {
   return out;
 }
 
+/** HEAVY ARMOR adds up to 150% max HP, which can in turn reach another class. */
+function classesWithArmor(r, reqScale) {
+  const cls = classesOf(r, reqScale);
+  if (!cls.includes("heavy_armor")) return cls;
+  const hp = r.health;
+  r.health = hp * (1 + 1.5 * Math.min(1, Math.max(0, (r.armor ?? 0) / 50)));
+  const more = classesOf(r, reqScale);
+  r.health = hp;
+  return more;
+}
+
 /** Second pass after letter upgrades: run bonuses, then classes. Called by DB.applyLetterUpgrades. */
 function finishUnit(r, ctx, reqScale) {
   if (ctx) applyRunBonuses(r, ctx);
-  let cls = r.hasRun || r.hasLetterUpgrade ? classesOf(r, reqScale) : r.baseClasses;
-  if (cls.includes("heavy_armor")) {
-    // HEAVY ARMOR adds up to 150% max HP, which can in turn reach another class.
-    const hp = r.health;
-    r.health = hp * (1 + 1.5 * Math.min(1, Math.max(0, (r.armor ?? 0) / 50)));
-    cls = classesOf(r, reqScale);
-    r.health = hp;
-  }
-  r.classes = cls;
+  const cls = r.classes = r.hasRun || r.hasLetterUpgrade || r.baseClasses.includes("heavy_armor") ? classesWithArmor(r, reqScale) : r.baseClasses;
   if (cls.length) r.positiveMask |= BIT.class; else r.positiveMask &= ~BIT.class;
 }
 
@@ -282,7 +301,9 @@ function classReqText(id) {
   return CLASS_BY_ID[id][3].map(([k, v]) => (k === "harvest_interval" ? `${REQ_NAMES[k]} ${fmtNum(v / s, 2)}s or less` : `${REQ_NAMES[k] || prettyName(k)} ${fmtNum(v * s, 2)}+`)).join(", ");
 }
 function classFlagsHtml(r) {
-  if (isHidden("classes") || !r.classes || !r.classes.length) return "";
+  if (isHidden("classes")) return "";
+  if (r.kind === "MOD") return findFlagsHtml(r);
+  if (!r.classes || !r.classes.length) return "";
   return r.classes.map((id) => {
     const c = CLASS_BY_ID[id], gained = !r.baseClasses.includes(id);
     return `<span class="cflag${gained ? " gained" : ""}" title="${escapeHtml(`Secret class: ${c[1]}${gained ? " (thanks to your upgrades)" : ""}\n${c[4]}\nNeeds ${classReqText(id)}`)}">${gained ? "▲" : "◆"} ${c[1]}</span>`;
@@ -304,7 +325,7 @@ function bonusNoteHtml(r) {
   if (run.relics.some((id) => RELICS_IN_STATS.has(id))) parts.push("relics");
   if (run.talentsOn && run.talents.some((p, i) => p >= 0 && TALENT_ROWS[i][p][2])) parts.push("talents");
   if (run.level && Object.keys(levelRules().base).length) parts.push("level restrictions");
-  return parts.length ? `<div class="tiny muted">Stats include your ${parts.join(", ")}.</div>` : "";
+  return parts.length ? `<div class="tiny muted">Stats include your ${listText(parts)}.</div>` : "";
 }
 
 // ---------------------------------------------------------------------------
@@ -409,9 +430,11 @@ function applyLevelFilters(list, browsing) {
   if (run.semOnly && run.made.length) list = list.filter((r) => state.sem.has(r.word));
   return list;
 }
+/** A level rule as shown: the game's text with a comma before the last item of a list. Rules are matched on the original. */
+const descText = (d) => d.replace(/((?:[\w#]+, )+[\w#]+) (and|or) (?=[\w#])/g, "$1, $2 ");
 const notAllowedHtml = (r) => {
   const why = state.run.level && !state.run.levelFilter ? checkWord(r) : "";
-  return why ? `<span class="nflag" title="${escapeHtml(why)}">✕ BLOCKED</span>` : "";
+  return why ? `<span class="nflag" title="${escapeHtml(descText(why))}">✕ BLOCKED</span>` : "";
 };
 
 // ---------------------------------------------------------------------------
@@ -443,8 +466,10 @@ async function refreshSemantic(rerun = true) {
 const semPct = (pct) => pct * (state.run.relics.includes("poetic") ? 4 : 1);
 function semFlagsHtml(r) {
   if (isHidden("semantic")) return "";
-  const hits = state.sem.get(r.word);
+  let hits = state.sem.get(r.word);
   if (!hits) return "";
+  const b = findFor(), at = b ? hits.findIndex(([w]) => w === b.w) : -1;
+  if (at > 0) hits = [hits[at], ...hits.filter((_, i) => i !== at)]; // the building you're finding mods for comes first
   const tip = `Semantic bonus ${r.kind === "MOD" ? "on" : "with"} ${hits.map(([w, p]) => `${w.toUpperCase()} +${semPct(p)}%`).join(", ")}`;
   return `<span class="sflag" title="${escapeHtml(tip)}">⚭ ${hits[0][0].toUpperCase()} +${semPct(hits[0][1])}%${hits.length > 1 ? ` · ${hits.length - 1} more` : ""}</span>`;
 }
@@ -536,6 +561,7 @@ function parseLevels(buf) {
       return {
         word: words[i], tier: tier[i], faction: meta.factions[ex & 15], terrain: meta.terrains[ex >> 4],
         descs: self.descIds(i).map((d) => meta.descs[d] ?? ONE_SIDE), majors, minors, goal, mystery,
+        ...(meta.curse && meta.curse[words[i]] ? { curse: meta.curse[words[i]] } : {}),
       };
     },
   };
@@ -559,7 +585,7 @@ function parseLevels(buf) {
 // Level Select dialog
 // ---------------------------------------------------------------------------
 const LV_PAGE = 40;
-const lv = { text: "", tiers: new Set(), faction: "", terrain: "", major: "", rules: [], sort: "easy", usedOnly: false, limit: LV_PAGE, shapes: new Set(), kinds: new Set(), stats: new Set(), cls: "" };
+const lv = { text: "", tiers: new Set(), faction: "", terrain: "", major: "", rules: [], sort: "easy", usedOnly: false, limit: LV_PAGE, shapes: new Set(), kinds: new Set(), stats: new Set(), cls: "", peek: new Set() };
 // What levels ask of starting buildings, as filters on the level's own word.
 const LV_SHAPES = [
   ["short", "6 LETTERS OR LESS", (w) => w.length <= 6],
@@ -611,12 +637,12 @@ function renderLevelFilters() {
   const groups = new Map();
   LEVELS.templates.forEach((t, i) => { if (LEVELS.counts[i]) { const g = restrictionGroup(t); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(i); } });
   const options = ["Words and letters", "Enemies and waves", "Towers and economy", "Starting loadout"].filter((g) => groups.has(g)).map((g) =>
-    `<optgroup label="${g}">${groups.get(g).sort((a, b) => cmpStr(LEVELS.templates[a], LEVELS.templates[b])).map((i) => `<option value="${i}">${escapeHtml(LEVELS.templates[i])} (${fmtInt(LEVELS.counts[i])})</option>`).join("")}</optgroup>`).join("");
+    `<optgroup label="${g}">${groups.get(g).sort((a, b) => cmpStr(LEVELS.templates[a], LEVELS.templates[b])).map((i) => `<option value="${i}">${escapeHtml(descText(LEVELS.templates[i]))} (${fmtInt(LEVELS.counts[i])})</option>`).join("")}</optgroup>`).join("");
   $("lv-rule").innerHTML = `<option value="">Must have restriction…</option>${options}`;
   $("lv-not").innerHTML = `<option value="">Exclude restriction…</option>${options}`;
   $("lv-rules").innerHTML = lv.rules.map(([id, want, letter], i) => {
     const pick = `<select data-lv-letter="${i}" aria-label="Letter">${opt("", "any letter", letter)}${LEVELS.letters[id].map((l) => opt(l, l, letter)).join("")}</select>`;
-    const text = escapeHtml(LEVELS.templates[id]).split(escapeHtml("'?'")).join(pick);
+    const text = escapeHtml(descText(LEVELS.templates[id])).split(escapeHtml("'?'")).join(pick);
     return `<span class="rule-chip${want ? "" : " not"}"><button type="button" class="rule-mode" data-lv-flip="${i}" title="Switch between must have and exclude">${want ? "MUST HAVE" : "EXCLUDE"}</button><span>${text}</span><button type="button" data-lv-drop="${i}" aria-label="Remove">✕</button></span>`;
   }).join("");
   const chip = (attr, key, label, on, color) => `<button type="button" class="chip${on ? " on" : ""}" data-lv-${attr}="${key}" aria-pressed="${on}" style="background:${on ? color : lighten(color)}">${label}</button>`;
@@ -682,7 +708,8 @@ function searchLevels() {
 const questLabel = ([kind, letter, target]) => questTitle(QUEST_KINDS[kind], { ...emptyQuest(), kind, letter, target });
 const minorLabel = (info, [kind]) => questTitle(QUEST_KINDS[kind], { ...emptyQuest(), kind, goal: info.goal });
 const levelMetaHtml = (info) => `<b style="color:${DIFFICULTY_COLORS[TIERS[info.tier]]}">${TIERS[info.tier]}</b> · ${DISPLAY_WAVES[info.tier]} waves · ${escapeHtml(info.faction)} · ${escapeHtml(info.terrain)}`;
-const restrictionChips = (descs) => descs.map((d) => `<span class="restr${isWordRule(d) ? " word" : ""}">${escapeHtml(d)}</span>`).join("");
+// Void levels have one more rule, which the game shows from the difficulty alone.
+const restrictionChips = (info) => [...info.descs, ...(isVoid(info) ? [VOID_RULE] : [])].map((d) => `<span class="restr${isWordRule(d) ? " word" : ""}">${escapeHtml(descText(d))}</span>`).join("");
 
 /** Every stat the word has beyond a plain building, with the ones being filtered on highlighted. */
 function levelStatsHtml(rec) {
@@ -705,7 +732,8 @@ function renderLevelResults() {
       <div class="row between"><div class="row wrap gap-sm"><span class="unit-word c-${cls}">${info.word.toUpperCase()}</span>${rec ? `<span class="unit-kind c-${cls}">(${rec.meta.display})</span>${classFlagsHtml(rec)}` : ""}<span class="small">${levelMetaHtml(info)}</span></div>
         <button type="button" class="mini" data-lv-pick="${i}">SELECT</button></div>
       ${levelStatsHtml(rec)}
-      <div class="row wrap gap-sm">${restrictionChips(info.descs)}</div>
+      <div class="row wrap gap-sm">${restrictionChips(info)}${isVoid(info) ? `<button type="button" class="mini" data-lv-peek="${i}" aria-expanded="${lv.peek.has(i)}" title="Spoiler: what this level starts you with and offers first">${lv.peek.has(i) ? "HIDE" : "SHOW"} LETTERS AND RELICS</button>` : ""}</div>
+      ${isVoid(info) && lv.peek.has(i) ? voidPeekHtml(info) : ""}
       <div class="row wrap gap-sm tiny bold">${maj ? `<span><span class="qflag qt-0">MAJOR</span> ${escapeHtml(maj)}</span>` : ""}${info.minors.slice(0, 2).map((m, k) => `<span><span class="qflag qt-${k + 1}">Q${k + 1}</span> ${escapeHtml(minorLabel(info, m))}</span>`).join("")}</div>
     </div>`;
   }).join("") + (found.length > shown.length ? `<div class="more-row"><span class="small bold muted">Showing ${fmtInt(shown.length)} of ${fmtInt(found.length)}</span><button type="button" class="pill" data-lv-more="1">SHOW ${fmtInt(Math.min(LV_PAGE, found.length - shown.length))} MORE</button></div>` : "")
@@ -749,10 +777,15 @@ async function startLevel(info) {
   if (clearLetters && $("inp-letters").value.trim()) items.push("Your available letters");
   if (items.length && !state.skipLevelWarning && !(await confirmNewLevel(info, items))) return false;
   const keep = state.run;
-  state.run = { ...emptyRun(), levelFilter: keep.levelFilter, talentsOn: keep.talentsOn, talents: keep.talents, diligent: keep.diligent, level: info };
+  state.run = { ...emptyRun(), levelFilter: keep.levelFilter, talentsOn: keep.talentsOn, talents: keep.talents, communal: keep.communal, level: info };
   if (clearLetters) {
     clearSearch();
     updateLetterCount();
+  }
+  if (isVoid(info) && !$("inp-letters").value.trim()) {
+    $("inp-letters").value = startingLetters(info);
+    updateLetterCount();
+    toast("Filled in your starting letters", "ok");
   }
   state.applied = formSnapshot();
   updatePending();
@@ -762,6 +795,7 @@ async function startLevel(info) {
   state.sem = new Map();
   semJob++;
   rulesCache = null;
+  questPeek = relicPeek = false;
   state.quests = [0, 1, 2].map((i) => (info ? levelQuest(i) : emptyQuest()));
   state.mysteryHits = [null, null, null];
   saveRun(); saveBoosts(); saveQuests();
@@ -791,13 +825,98 @@ function levelQuest(slot) {
 
 // Quests.MinorRewardValue: damage 5 + 1 per 3 quests claimed; the other stats cost-matched to it.
 function minorReward(stat, claimed = state.run.claimed) {
-  const dmg = (5 + Math.floor(claimed / 3)) * (1 + (state.run.talentsOn ? DILIGENT_PCT[state.run.diligent] : 0) / 100);
+  const dmg = (5 + Math.floor(claimed / 3)) * (1 + communalValue("minor_quests") / 100);
   if (stat === "damage") return pyRound(dmg);
   if (stat === "health") return pyRound((dmg * 2) / 0.167);
   return Math.max(0.25, pyRound(((dmg * 2) / (stat === "range" ? 6 : 3)) * 4) / 4);
 }
 
-/** Claim a minor quest's reward and, on a known level, bring up the next quest. */
+/** The level's next minor quest from this place in its fixed order, skipping a kind that is still active (Quests.SpawnMinor). */
+function nextMinor(cursor, active) {
+  const list = state.run.level ? state.run.level.minors : [];
+  for (let t = 0; t < list.length; t++) {
+    const pos = cursor++, kind = list[pos % list.length][0];
+    if (kind !== active) return { q: pos < list.length ? questFromLevel(kind) : { ...emptyQuest(), kind }, cursor }; // later rounds re-roll word and reward
+  }
+  return { q: emptyQuest(), cursor };
+}
+let questPeek = false;
+/** What comes after the two active quests, if they are finished in order: the rest of this round, at least 3. */
+function renderQuestNext() {
+  const L = state.run.level, box = $("quest-next");
+  if (!L || !L.minors.length) questPeek = false;
+  box.hidden = !questPeek;
+  if (!questPeek) { box.innerHTML = ""; return; }
+  let { cursor } = state.run, active = state.quests[2].kind;
+  const items = [];
+  while (items.length < 3 || cursor < L.minors.length) {
+    const n = nextMinor(cursor, active);
+    if (!n.q.kind) break;
+    const title = questTitle(QUEST_KINDS[n.q.kind], n.q), answer = n.q.answer && !isHidden("mystery") ? ` (${n.q.answer.toUpperCase()})` : "";
+    items.push(`<li><b>${escapeHtml(title)}${answer}</b> <span class="${n.q.stat ? "q-reward" : "muted"}">${n.q.stat ? `+${n.q.stat === "health" ? "HP" : prettyName(n.q.stat)}` : "new reward"}</span></li>`);
+    ({ cursor } = n);
+    active = n.q.kind;
+  }
+  box.innerHTML = `<ol>${items.join("")}</ol><div class="tiny muted">After the last one, the same order starts over with new words and rewards.</div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Void levels: relic offers and starting letters (worked out in void.js)
+// ---------------------------------------------------------------------------
+let relicPeek = false;
+const relicDef = (id) => RELICS.find((r) => r[0] === id);
+function renderRelicOffers() {
+  const run = state.run, box = $("relic-next");
+  if (!isVoid(run.level)) relicPeek = false;
+  box.hidden = !relicPeek;
+  if (!relicPeek) { box.innerHTML = ""; return; }
+  const offers = relicOffers(run.level, run.relics, run.rerolls), now = offers.reduce((n, o, k) => (o.took ? k + 1 : n), 0);
+  const item = (o, k) => {
+    const reroll = o.canReroll ? `<button type="button" class="mini${o.rerolled ? " on" : ""}" data-reroll="${k}" aria-pressed="${o.rerolled}" title="${o.rerolled ? "Go back to the relics before the reroll" : "INDECISIVE: see what a reroll gives. The offers after it move up too"}">${o.rerolled ? "REROLLED" : "REROLL"}</button>` : "";
+    const pick = (id) => {
+      const [, name, desc] = relicDef(id), on = o.took === id, gift = id === "indecisive" && o.bonus ? `Also gives you ${relicDef(o.bonus)[1]}` : "";
+      const attrs = `data-offer="${id}" data-at="${k}" aria-pressed="${on}"`;
+      return k === now
+        ? `<button type="button" class="upg-choice" ${attrs}><b class="small">${name}</b><span class="tiny">${escapeHtml(desc)}</span>${gift ? `<span class="tiny bold">${gift}</span>` : ""}</button>`
+        : `<button type="button" class="offer-chip${on ? " on" : o.took ? " passed" : ""}" ${attrs} title="${escapeHtml(desc)}${gift ? `. ${gift}` : ""}">${name}${gift ? ` + ${relicDef(o.bonus)[1]}` : ""}</button>`;
+    };
+    return `<li class="${k === now ? "now" : ""}"><span class="offer-n">${k + 1}</span><span class="${k === now ? "offer-cards" : "offer-chips"}">${o.ids.map(pick).join("")}${reroll}</span></li>`;
+  };
+  box.innerHTML = `<div class="small bold">Click the relic you take. The others in that offer won't come back.</div><ol class="offers">${offers.map(item).join("")}</ol>
+    <div class="tiny muted">Offers you get from waves and offers you buy both come from this list, in this order.</div>`;
+}
+/** Add or remove a relic. On a Void level the one INDECISIVE comes with is known, so it goes along. */
+function setRelic(id, on) {
+  const run = state.run;
+  const gift = () => { const o = id === "indecisive" && isVoid(run.level) && relicOffers(run.level, run.relics, run.rerolls).find((x) => x.took === id); return o ? o.bonus : ""; };
+  const was = on ? "" : gift();
+  run.relics = run.relics.filter((x) => x !== id && x !== was);
+  if (!on) return;
+  run.relics.push(id);
+  const extra = gift();
+  if (extra && !run.relics.includes(extra)) { run.relics.push(extra); toast(`INDECISIVE also gave you ${relicDef(extra)[1]}`, "ok"); }
+}
+/** Take a relic from an offer, or put it back. Only one can be taken from each offer. */
+function takeOffer(k, id) {
+  const run = state.run, o = relicOffers(run.level, run.relics, run.rerolls)[k];
+  if (!o || !o.ids.includes(id)) return;
+  if (o.took) setRelic(o.took, false);
+  if (o.took !== id) setRelic(id, true);
+}
+/** CLEVER and BRILLIANT change how many letters you start with, so letters you haven't touched yet follow. */
+function keepStartingLetters(change) {
+  const L = state.run.level, box = $("inp-letters"), same = isVoid(L) && box.value.trim().toUpperCase() === startingLetters(L);
+  change();
+  if (same) { box.value = startingLetters(L); updateLetterCount(); state.applied = formSnapshot(); }
+}
+/** What a Void level starts you with and offers first, for Level Select. */
+function voidPeekHtml(info) {
+  const offers = relicOffers(info).slice(0, 4);
+  return `<div class="void-peek"><div><b class="small">Starting letters</b> <span class="peek-letters">${startingLetters(info).split("").join(" ")}</span></div><b class="small">First relic offers</b>
+    <ol>${offers.map((o) => `<li>${o.ids.map((id) => `<span title="${escapeHtml(relicDef(id)[2])}">${relicDef(id)[1]}</span>`).join(", ")}</li>`).join("")}</ol></div>`;
+}
+
+/** Claim a minor quest's reward. The other one moves up and, on a known level, the next one joins after it. */
 function claimMinor(slot, stat) {
   const run = state.run;
   let msg = "Quest complete";
@@ -808,18 +927,16 @@ function claimMinor(slot, stat) {
     msg = `Added ${boostText(stat, value)}`;
   }
   run.claimed++;
-  let next = emptyQuest();
-  if (run.level && run.level.minors.length) {
-    const list = run.level.minors, other = state.quests[slot === 1 ? 2 : 1].kind;
-    for (let t = 0; t < list.length; t++) {
-      const pos = run.cursor++, kind = list[pos % list.length][0];
-      if (kind === other) continue;
-      next = pos < list.length ? questFromLevel(kind) : { ...emptyQuest(), kind }; // later rounds re-roll word and reward
-      break;
-    }
+  if (slot === 1) {
+    state.quests[1] = state.quests[2];
+    state.mysteryHits[1] = state.mysteryHits[2];
+    if (state.questFilter.has(2) && !state.questFilter.has(1)) { state.questFilter = new Set([...state.questFilter].map((i) => (i === 2 ? 1 : i))); savePrefs(); }
   }
-  state.quests[slot] = next;
-  state.mysteryHits[slot] = null;
+  const { q: next, cursor } = nextMinor(run.cursor, state.quests[1].kind);
+  run.cursor = cursor;
+  state.quests[2] = next;
+  state.mysteryHits[2] = null;
+  state.questOpen = -1;
   if (next.kind) msg += `. Next: ${questTitle(QUEST_KINDS[next.kind], next)}`;
   saveQuests();
   toast(msg, "ok");
@@ -830,6 +947,7 @@ function claimMinor(slot, stat) {
 function bonusesChanged() {
   saveRun();
   applyLetterUpgrades(false);
+  if (upgradesOpen()) return; // see finishUpgrades
   renderQuests();
   runSearch(false);
 }
@@ -838,32 +956,33 @@ function bonusesChanged() {
 // Level panel: level bar, active bonuses, words made (redrawn with every search)
 // ---------------------------------------------------------------------------
 function renderLevelPanel() {
-  const run = state.run, L = run.level, bar = $("level-bar"), shut = state.questCollapsed;
+  const run = state.run, L = run.level, bar = $("level-bar");
   bar.hidden = !L;
   $("level-top").classList.toggle("has-level", !!L);
   $("lbl-level-btn").textContent = L ? "CHANGE LEVEL" : "LEVEL SELECT";
   $("lbl-level-sub").hidden = !!L;
   if (L) {
     const starter = levelRules().starter.length > 0, gone = exhaustedLetters();
-    bar.innerHTML = `<div class="row wrap between"><div class="row wrap gap-sm"><span class="level-name">${L.word.toUpperCase()}</span><span class="small">${levelMetaHtml(L)}</span></div>
-      <div class="row wrap gap-sm">${starter ? `<button type="button" class="pill toggle small-pill${run.starterOnly ? " on" : ""}" data-level="starter" aria-pressed="${run.starterOnly}" title="Only list buildings you may bring into this level">STARTING BUILDINGS</button>` : ""}
-        <button type="button" class="pill small-pill" data-level="filter" title="${run.levelFilter ? "Show words this level's restrictions don't allow, tagged BLOCKED" : "Hide words this level's restrictions don't allow"}">${run.levelFilter ? `SHOW BLOCKED${state.levelHidden ? ` (${fmtInt(state.levelHidden)})` : ""}` : "HIDE BLOCKED"}</button></div></div>
-      ${shut ? "" : `<div class="row wrap gap-sm">${restrictionChips(L.descs)}${gone ? `<span class="restr word">Used up: ${gone.toUpperCase().split("").join(" ")}</span>` : ""}</div>`}`;
+    bar.innerHTML = `<span class="level-name">${L.word.toUpperCase()}</span><span class="small">${levelMetaHtml(L)}</span>
+      ${restrictionChips(L)}${gone ? `<span class="restr word">Used up: ${gone.toUpperCase().split("").join(" ")}</span>` : ""}
+      <span class="lv-break"></span>${starter ? `<button type="button" class="pill toggle small-pill${run.starterOnly ? " on" : ""}" data-level="starter" aria-pressed="${run.starterOnly}" title="Only list buildings you may bring into this level">STARTING BUILDINGS</button>` : ""}
+        <button type="button" class="pill small-pill" data-level="filter" title="${run.levelFilter ? "Show words this level's restrictions don't allow, tagged BLOCKED" : "Hide words this level's restrictions don't allow"}">${run.levelFilter ? `SHOW BLOCKED${state.levelHidden ? ` (${fmtInt(state.levelHidden)})` : ""}` : "HIDE BLOCKED"}</button>${L.minors.length ? `<button type="button" class="pill toggle small-pill${questPeek ? " on" : ""}" data-level="next" aria-expanded="${questPeek}" aria-controls="quest-next" title="Spoiler: the minor quests coming up on this level">NEXT QUESTS</button>` : ""}${isVoid(L) ? `<button type="button" class="pill toggle small-pill${relicPeek ? " on" : ""}" data-level="relics" aria-expanded="${relicPeek}" aria-controls="relic-next" title="Spoiler: every relic this level offers, in order">RELIC OFFERS</button>` : ""}`;
   }
+  renderRelicOffers();
   const chips = state.boosts.map((b, i) =>
     `<span class="boost-chip" title="Quest reward for ${SCOPE_TEXT[GLOBAL_BUFF_BY_KEY[b.key][3]]}">${escapeHtml(boostText(b.key, b.value))}<button type="button" data-boost-remove="${i}" aria-label="Remove ${escapeHtml(boostText(b.key, b.value))}">✕</button></span>`);
+  const letters = Object.keys(state.letterUpgrades).length;
+  if (letters) chips.push(`<button type="button" class="boost-chip plain" data-open-tab="letters" title="${escapeHtml(Object.keys(state.letterUpgrades).sort().join(" "))}">${letters} ${letters === 1 ? "letter" : "letters"}</button>`);
   if (run.harvest) chips.push(`<button type="button" class="boost-chip plain" data-open-tab="harvest">+${run.harvest} Harvest (wood)</button>`);
   for (const id of run.relics) {
     const r = RELICS.find((x) => x[0] === id);
     chips.push(`<button type="button" class="boost-chip plain relic" data-open-tab="relics" title="${escapeHtml(r[2])}">${r[1]}</button>`);
   }
   if (run.talentsOn) run.talents.forEach((p, i) => { if (p >= 0 && TALENT_ROWS[i][p][2]) chips.push(`<button type="button" class="boost-chip plain talent" data-open-tab="talents" title="${escapeHtml(TALENT_ROWS[i][p][1])}">${TALENT_ROWS[i][p][0]}</button>`); });
+  for (const [id, name, text, , use] of COMMUNAL_TALENTS) if (use && run.communal[id]) chips.push(`<button type="button" class="boost-chip plain talent" data-open-tab="communal" title="${escapeHtml(text.replace("{0}", communalValue(id)))}">${name}</button>`);
   const el = $("quest-boosts");
-  el.hidden = !chips.length;
-  el.innerHTML = `<span class="field-lbl">Active bonuses</span>${chips.join("")}`;
+  el.innerHTML = chips.join("") || `<span class="small muted">Add your letters, harvest, relics, quest rewards, and talents so every word shows its real stats.</span>`;
 
-  $("made-row").hidden = shut && !run.made.length;
-  $("made-form").hidden = shut;
   renderBoard();
   const sb = $("btn-sem-only");
   sb.hidden = !run.made.length || isHidden("semantic");
@@ -872,7 +991,7 @@ function renderLevelPanel() {
 }
 
 // ---------------------------------------------------------------------------
-// Upgrades dialog: harvest, relics, quest rewards and talents tabs
+// Upgrades dialog: harvest, relics, quest rewards, and talents tabs
 // ---------------------------------------------------------------------------
 let upgTab = "letters", relicQuery = "";
 function openUpgrades(tab = upgTab) {
@@ -884,8 +1003,9 @@ function openUpgrades(tab = upgTab) {
 function upgradeCounts() {
   const run = state.run;
   return {
-    letters: Object.keys(DB.activeUpgrades).length, harvest: run.harvest, relics: run.relics.length, rewards: state.boosts.length,
+    letters: Object.keys(state.letterUpgrades).length, harvest: run.harvest, relics: run.relics.length, rewards: state.boosts.length,
     talents: run.talentsOn ? run.talents.filter((t) => t >= 0).length : 0,
+    communal: Object.keys(run.communal).length,
   };
 }
 function renderBonusTabs() {
@@ -908,16 +1028,24 @@ function renderBonusTabs() {
   $("chk-talents").checked = run.talentsOn;
   $("talent-rows").classList.toggle("off", !run.talentsOn);
   $("talent-rows").innerHTML = TALENT_ROWS.map((row, i) => `<div class="talent-row">${row.map(([name, desc, eff], j) => `<button type="button" class="upg-choice${run.talents[i] === j ? " active" : ""}" data-talent="${i}:${j}" aria-pressed="${run.talents[i] === j}"${run.talentsOn ? "" : " disabled"}><b class="small">${name}</b><span class="tiny">${desc}${eff ? "" : ` <span class="muted">(not a word stat)</span>`}</span></button>`).join("")}</div>`).join("");
-  $("sel-diligent").innerHTML = DILIGENT_PCT.map((p, i) => `<option value="${i}"${run.diligent === i ? " selected" : ""}>${i ? `Level ${i}: +${p}%` : "None"}</option>`).join("");
-  $("sel-diligent").disabled = !run.talentsOn;
+
+  const full = Object.keys(run.communal).length >= MAX_COMMUNAL;
+  $("communal-list").innerHTML = COMMUNAL_TALENTS.map(([id, name, text, at, use]) => {
+    const lv = run.communal[id] || 0, off = !lv && full;
+    const what = text.replace("{0}", lv ? at[lv - 1] : `${at[0]} to ${at[4]}`);
+    const btn = (n) => `<button type="button" class="com-lv${lv === n ? " on" : ""}" data-communal="${id}:${n}" aria-pressed="${lv === n}" aria-label="${name} ${n ? `level ${n}` : "off"}"${n ? ` title="${escapeHtml(text.replace("{0}", at[n - 1]))}"` : ""}${off && n ? " disabled" : ""}>${n || "OFF"}</button>`;
+    return `<div class="com-row${lv ? " active" : ""}${off ? " off" : ""}"><div class="com-text"><b class="small">${name}</b><span class="tiny">${escapeHtml(what)}${use ? ` <span class="in-stats" title="${use}">USED HERE</span>` : ""}</span></div><div class="com-lvs" role="group" aria-label="${name} level">${[0, 1, 2, 3, 4, 5].map(btn).join("")}</div></div>`;
+  }).join("");
+  $("communal-note").textContent = full ? `That's all ${MAX_COMMUNAL} picks. Turn one off to choose another.` : "";
 }
 function clearUpgradeTab() {
   const run = state.run;
   if (upgTab === "letters") { clearLetterUpgrades(); return renderBonusTabs(); }
   if (upgTab === "harvest") run.harvest = 0;
-  if (upgTab === "relics") run.relics = [];
+  if (upgTab === "relics") run.relics = run.rerolls = [];
   if (upgTab === "rewards") { state.boosts = []; saveBoosts(); }
-  if (upgTab === "talents") { run.talents = TALENT_ROWS.map(() => -1); run.diligent = 0; }
+  if (upgTab === "talents") keepStartingLetters(() => { run.talents = TALENT_ROWS.map(() => -1); });
+  if (upgTab === "communal") run.communal = {};
   bonusesChanged();
   renderBonusTabs();
 }
@@ -958,12 +1086,25 @@ function bindExtras() {
   $("level-bar").addEventListener("click", (e) => {
     const b = e.target.closest("[data-level]");
     if (!b) return;
+    if (b.dataset.level === "next") { questPeek = !questPeek; renderQuestNext(); return renderLevelPanel(); }
+    if (b.dataset.level === "relics") { relicPeek = !relicPeek; return renderLevelPanel(); }
     const key = b.dataset.level === "filter" ? "levelFilter" : "starterOnly";
     state.run[key] = !state.run[key];
     saveRun();
     runSearch(true);
   });
-  $("made-form").addEventListener("submit", (e) => { e.preventDefault(); addMadeWords($("inp-made").value); $("inp-made").value = ""; });
+  $("relic-next").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-offer], [data-reroll]");
+    if (!b) return;
+    const run = state.run, n = +b.dataset.reroll;
+    if (b.dataset.offer) takeOffer(+b.dataset.at, b.dataset.offer);
+    else run.rerolls = run.rerolls.includes(n) ? run.rerolls.filter((x) => x !== n) : [...run.rerolls, n];
+    const same = b.dataset.offer ? `[data-offer="${b.dataset.offer}"]` : `[data-reroll="${n}"]`;
+    bonusesChanged();
+    const again = $("relic-next").querySelector(same);
+    if (again) again.focus({ preventScroll: true });
+  });
+  $("made-form").addEventListener("submit", (e) => { e.preventDefault(); if (spell) return addMeta(); addMadeWords($("inp-made").value); $("inp-made").value = ""; });
   $("btn-sem-only").addEventListener("click", () => { state.run.semOnly = !state.run.semOnly; saveRun(); runSearch(true); });
   $("sel-class").addEventListener("change", (e) => { state.classFilter = e.target.value; runSearch(true); });
 
@@ -1006,6 +1147,7 @@ function bindExtras() {
     }
     if ((v = at("flip")) !== null) { lv.rules[v][1] = !lv.rules[v][1]; return redo(); }
     if ((v = at("drop")) !== null) { lv.rules.splice(+v, 1); return redo(); }
+    if ((v = at("peek")) !== null) { flip(lv.peek, +v); renderLevelResults(); const b = $("lv-results").querySelector(`[data-lv-peek="${v}"]`); if (b) b.focus(); return; }
     if (at("more") !== null) { lv.limit += LV_PAGE; return renderLevelResults(); }
     if ((v = at("pick")) !== null) startLevel(LEVELS.info(+v)).then((ok) => { if (ok) $("dlg-level").close(); });
   });
@@ -1018,16 +1160,26 @@ function bindExtras() {
     const run = state.run, h = e.target.closest("[data-harvest]"), r = e.target.closest("[data-relic]"), t = e.target.closest("[data-talent]");
     if (removeBoost(e)) return renderBonusTabs();
     if (h) run.harvest = +h.dataset.harvest;
-    else if (r) { const id = r.dataset.relic; run.relics = run.relics.includes(id) ? run.relics.filter((x) => x !== id) : [...run.relics, id]; }
-    else if (t) { const [i, j] = t.dataset.talent.split(":").map(Number); run.talents[i] = run.talents[i] === j ? -1 : j; }
+    else if (r) { const id = r.dataset.relic; setRelic(id, !run.relics.includes(id)); }
+    else if (t) { const [i, j] = t.dataset.talent.split(":").map(Number); keepStartingLetters(() => { run.talents[i] = run.talents[i] === j ? -1 : j; }); }
     else return;
     const top = $("relic-list").scrollTop;
     bonusesChanged();
     renderBonusTabs();
     $("relic-list").scrollTop = top;
   });
-  $("chk-talents").addEventListener("change", (e) => { state.run.talentsOn = e.target.checked; bonusesChanged(); renderBonusTabs(); });
-  $("sel-diligent").addEventListener("change", (e) => { state.run.diligent = +e.target.value; bonusesChanged(); });
+  $("chk-talents").addEventListener("change", (e) => { keepStartingLetters(() => { state.run.talentsOn = e.target.checked; }); bonusesChanged(); renderBonusTabs(); });
+  $("communal-list").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-communal]");
+    if (!b) return;
+    const [id, n] = b.dataset.communal.split(":"), key = b.dataset.communal;
+    if (+n) state.run.communal[id] = +n; else delete state.run.communal[id];
+    bonusesChanged();
+    renderBonusTabs();
+    const same = $("communal-list").querySelector(`[data-communal="${key}"]`);
+    if (same) same.focus({ preventScroll: true });
+  });
+  $("limit-notes").addEventListener("click", (e) => { if (e.target.closest("button")) openUpgrades("communal"); });
   $("add-type").innerHTML = GLOBAL_BUFFS.map(([k, label, , sc]) => `<option value="${k}">${escapeHtml(label)} (${SCOPE_TEXT[sc]})</option>`).join("");
   const syncAdd = () => { $("add-val").value = GLOBAL_BUFF_BY_KEY[$("add-type").value][2]; };
   syncAdd();
