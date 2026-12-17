@@ -296,7 +296,9 @@ function classReqText(id) {
   return CLASS_BY_ID[id][3].map(([k, v]) => (k === "harvest_interval" ? `${REQ_NAMES[k]} ${fmtNum(v / s, 2)}s or less` : `${REQ_NAMES[k] || prettyName(k)} ${fmtNum(v * s, 2)}+`)).join(", ");
 }
 function classFlagsHtml(r) {
-  if (isHidden("classes") || !r.classes || !r.classes.length) return "";
+  if (isHidden("classes")) return "";
+  if (r.kind === "MOD") return findFlagsHtml(r);
+  if (!r.classes || !r.classes.length) return "";
   return r.classes.map((id) => {
     const c = CLASS_BY_ID[id], gained = !r.baseClasses.includes(id);
     return `<span class="cflag${gained ? " gained" : ""}" title="${escapeHtml(`Secret class: ${c[1]}${gained ? " (thanks to your upgrades)" : ""}\n${c[4]}\nNeeds ${classReqText(id)}`)}">${gained ? "▲" : "◆"} ${c[1]}</span>`;
@@ -457,8 +459,10 @@ async function refreshSemantic(rerun = true) {
 const semPct = (pct) => pct * (state.run.relics.includes("poetic") ? 4 : 1);
 function semFlagsHtml(r) {
   if (isHidden("semantic")) return "";
-  const hits = state.sem.get(r.word);
+  let hits = state.sem.get(r.word);
   if (!hits) return "";
+  const b = findFor(), at = b ? hits.findIndex(([w]) => w === b.w) : -1;
+  if (at > 0) hits = [hits[at], ...hits.filter((_, i) => i !== at)]; // the building you're finding mods for comes first
   const tip = `Semantic bonus ${r.kind === "MOD" ? "on" : "with"} ${hits.map(([w, p]) => `${w.toUpperCase()} +${semPct(p)}%`).join(", ")}`;
   return `<span class="sflag" title="${escapeHtml(tip)}">⚭ ${hits[0][0].toUpperCase()} +${semPct(hits[0][1])}%${hits.length > 1 ? ` · ${hits.length - 1} more` : ""}</span>`;
 }
@@ -876,8 +880,6 @@ function renderLevelPanel() {
   el.hidden = !chips.length;
   el.innerHTML = `<span class="field-lbl">Active bonuses</span>${chips.join("")}`;
 
-  $("made-row").hidden = shut && !run.made.length;
-  $("made-form").hidden = shut;
   renderBoard();
   const sb = $("btn-sem-only");
   sb.hidden = !run.made.length || isHidden("semantic");

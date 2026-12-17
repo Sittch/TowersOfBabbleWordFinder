@@ -1626,13 +1626,15 @@ function runSearch(reset = true) {
   }
 
   const baseSort = state.sortMode !== "value" ? state.sortMode : state.sortBy === "combined_stats" ? "points" : state.sortBy;
+  const forB = findFor(); // finding mods for one building
   let base = DB.search({
-    ...q, favoritesOnly: state.favoritesOnly, favorites: state.favorites,
+    ...q, effect: forB ? "" : q.effect, favoritesOnly: state.favoritesOnly, favorites: state.favorites,
     usedOnly: state.usedOnly, hideUsed: state.hideUsed, usedWords: state.usedWords,
-    kinds: q.effect ? new Set(["HARVESTER"]) : state.kinds, includeTwo: state.includeTwo,
+    kinds: forB ? new Set(["MOD"]) : q.effect ? new Set(["HARVESTER"]) : state.kinds, includeTwo: state.includeTwo,
   });
 
   base = applyLevelFilters(base, !hasRack);
+  if (forB) base = findMods(base, forB);
 
   // Quests: count words per active quest; the "Only show" buttons keep words for the picked quests.
   state.baseWords = new Set(base.map((r) => r.word));
@@ -1676,6 +1678,7 @@ function runSearch(reset = true) {
     } else {
       sortResults(matches, baseSort, state.descending, state.groupByLength);
     }
+    if (forB && find.cls && find.sem && !state.groupByLength) matches.sort((a, b) => findBoth(b) - findBoth(a));
     // Words that count for more quests first (stable, so the chosen sort holds within each tier).
     if (picked.length > 1 && !state.questAll && !state.groupByLength) matches.sort((a, b) => questHits.get(b) - questHits.get(a));
   }

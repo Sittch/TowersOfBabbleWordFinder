@@ -57,7 +57,7 @@ function metaGives(word) {
 const PLAIN_STATS = new Set(["damage", "range", "attack_speed", "harvest_amount", "harvest_speed", "harvest_range", "toughness", "armor", "harvest_reduce"]);
 
 /** Everything on one building, for applyRunBonuses. */
-function buildingExtras(b, plusMod = null, plusMeta = null) {
+function buildingExtras(b, plusMod = null, plusSem = null) {
   const mods = modsOn(b), x = { add: {}, mult: {}, grant: {}, harvAdd: 0, harvMult: 1, sem: 0, mods: 0 };
   const add = (k, v) => { x.add[k] = (x.add[k] || 0) + v; }, mult = (k, v) => { x.mult[k] = (x.mult[k] || 1) * v; };
   const grant = (k, v) => { x.grant[k] = (x.grant[k] || 0) + v; };
@@ -65,7 +65,7 @@ function buildingExtras(b, plusMod = null, plusMeta = null) {
     const rec = DB.byWord.get(m.w);
     if (!rec) continue;
     x.mods++;
-    x.sem += boardSem(m.w, b.w, true) / 100;
+    x.sem += (m === plusMod && plusSem !== null ? plusSem : boardSem(m.w, b.w, true)) / 100;
     for (const [stat, op, v] of rec.deltas) {
       if (stat === "harvest_speed") { if (op === "mult") x.harvMult *= 1 + (v - 1) * 1.5; else x.harvAdd += v * 1.5; }
       else if (op === "mult") mult(stat, v);
@@ -73,7 +73,7 @@ function buildingExtras(b, plusMod = null, plusMeta = null) {
       else grant(stat, v);
     }
   }
-  const words = metaOn(b).flatMap(metaReads).concat(plusMeta ? [plusMeta] : []);
+  const words = metaOn(b).flatMap(metaReads);
   const k = words.length >= 2 && state.run.relics.includes("cruciverbalist") ? 3 : 1, metaMult = {};
   for (const w of words) for (const [stat, op, v] of metaGives(w)) {
     if (op === "mult") metaMult[stat] = (metaMult[stat] || 1) * (1 + v);
@@ -85,14 +85,14 @@ function buildingExtras(b, plusMod = null, plusMeta = null) {
   return x;
 }
 /** A copy of the word's record with this building's own stats and classes, or null. */
-function buildingRecord(b, plusMod, plusMeta) {
+function buildingRecord(b, plusMod, plusSem) {
   const rec = DB.byWord.get(b.w);
   if (!rec || rec.kind === "MOD") return null;
   const r = Object.assign(Object.create(Object.getPrototypeOf(rec)), rec);
   if (r._snapshot) SNAPSHOT_FIELDS.forEach((f, i) => { r[f] = r._snapshot[i]; });
   else r._snapshot = SNAPSHOT_FIELDS.map((f) => r[f]);
   if (rec.hasLetterUpgrade) r.applyLetterUpgrades(DB.activeUpgrades);
-  applyRunBonuses(r, runContext(true), buildingExtras(b, plusMod, plusMeta));
+  applyRunBonuses(r, runContext(true), buildingExtras(b, plusMod, plusSem));
   r.classes = classesWithArmor(r, classReqScale());
   return r;
 }
@@ -113,6 +113,60 @@ function nextClass(r) {
   if (!best) return "";
   const up = (v) => fmtNum(Math.ceil(v * 100 - 1e-6) / 100, 2);
   return `${best.name} needs ${best.miss.map((p) => (p.key === "harvest_interval" ? `${up(p.short)}s less Harvest Interval` : `${up(p.short)} more ${REQ_NAMES[p.key] || prettyName(p.key)}`)).join(" and ")}`;
+}
+
+// ---------------------------------------------------------------------------
+// Finding mods for the picked building: ones that add a secret class, or have a semantic bonus on it
+// ---------------------------------------------------------------------------
+const find = { cls: false, sem: false };
+let findHits = new Map(), findKey = "", findCache = { key: "", got: new Map() }; // mod -> { cls: [ids], sem }
+
+function findFor() {
+  const b = !spell && (find.cls || find.sem) ? boardItem(boardPick) : null;
+  return b && !b.gone && !isModWord(b.w) && freeSlots(b) ? b : null;
+}
+/** Keep the mods that help this building. Words that do both come first (see runSearch). */
+function findMods(list, b) {
+  const sems = DB.semanticState === "ready" ? new Map(DB.semantic.bonusesForHost(b.w)) : new Map();
+  const useCls = find.cls && !isHidden("classes"), useSem = find.sem && !isHidden("semantic");
+  const key = JSON.stringify([DB.revision, DB.semanticState, b.id, b.w, modsOn(b).map((m) => m.w), metaOn(b).map((m) => m.w), state.run.relics, state.run.talentsOn && state.run.talents]);
+  if (findCache.key !== key) findCache = { key, got: new Map() };
+  const had = useCls ? buildingRecord(b).classes : [];
+  findHits = new Map();
+  return list.filter((r) => {
+    if (r.kind !== "MOD") return false;
+    const sem = semPct(sems.get(r.word) || 0);
+    let cls = NO_CLASSES;
+    if (useCls) {
+      cls = findCache.got.get(r.word);
+      if (!cls) findCache.got.set(r.word, cls = buildingRecord(b, { w: r.word, on: 0 }, sem).classes.filter((c) => !had.includes(c)));
+    }
+    if (!cls.length && !(useSem && sem)) return false;
+    findHits.set(r.word, { cls, sem });
+    return true;
+  });
+}
+const findBoth = (r) => { const h = findHits.get(r.word); return h && h.cls.length && h.sem ? 1 : 0; };
+function findFlagsHtml(r) {
+  const b = findFor(), h = b && findHits.get(r.word);
+  return h ? h.cls.map((id) => `<span class="cflag gained" title="${escapeHtml(`Makes ${b.w.toUpperCase()} a ${CLASS_BY_ID[id][1]}: ${CLASS_BY_ID[id][4]}`)}">◆ +${CLASS_BY_ID[id][1]}</span>`).join("") : "";
+}
+function findButtonsHtml(b, rules) {
+  if (!freeSlots(b, rules)) return "";
+  const btn = (k, label, tip) => `<button type="button" class="pill toggle small-pill${find[k] ? " on" : ""}" data-find="${k}" aria-pressed="${find[k]}" title="${tip} ${b.w.toUpperCase()}">${label}</button>`;
+  const html = (isHidden("classes") ? "" : btn("cls", "◆ ADDS A CLASS", "Only list mods that would add a secret class to")) + (isHidden("semantic") ? "" : btn("sem", "⚭ SEMANTIC BONUS", "Only list mods with a semantic bonus on"));
+  return html ? `<div class="b-line"><span class="small muted">Find mods for it:</span>${html}</div>` : "";
+}
+/** Search again when what we're finding mods for changed. Letting go of the building turns it off. */
+function syncFind() {
+  const cur = boardItem(boardPick);
+  if (!cur || isModWord(cur.w)) find.cls = find.sem = false;
+  const b = findFor(), key = b ? `${b.id} ${find.cls} ${find.sem}` : "", note = $("find-note");
+  note.hidden = !b;
+  if (b) note.textContent = `Mods for ${b.w.toUpperCase()} ✕`;
+  if (key === findKey) return;
+  findKey = key;
+  queueMicrotask(() => runSearch(true));
 }
 
 // ---------------------------------------------------------------------------
@@ -198,7 +252,7 @@ function syncMetaMode() {
   if (!can) spell = null;
   $("made-mode").hidden = !can;
   for (const b of $("made-mode").children) { const on = (b.dataset.mode === "meta") === !!spell; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }
-  $("inp-made").placeholder = spell ? "Type or click buildings…" : "Add words…";
+  $("inp-made").placeholder = spell ? "Type or click buildings…" : "Add by hand…";
   $("inp-made").setAttribute("aria-label", spell ? "Spell a meta word with your buildings' first letters" : "Add words made on this level");
   $("btn-made-add").disabled = !!spell && !spellReady();
 }
@@ -230,13 +284,13 @@ function addMeta() {
 // ---------------------------------------------------------------------------
 const givesText = (w) => metaGives(w).map(([stat, op, v]) => `${op === "mult" ? `×${fmtNum(1 + v, 2)}` : `+${fmtNum(v, 2)}`} ${stat === "toughness" ? "HP" : prettyName(stat)}`).join(", ") || "no stat bonus";
 
-/** ◆◆◇ on a card; with a mod picked, also what it would add. */
+/** A ◆ per class on a card; with a mod picked, also what it would add. */
 function classPips(r, then) {
   if (!r || isHidden("classes")) return "";
   const n = r.classes.length, plus = then ? then.classes.filter((c) => !r.classes.includes(c)) : [];
   if (!n && !plus.length) return "";
   const tip = [n ? `Secret classes: ${classNames(r.classes).join(", ")}` : "", plus.length ? `This would add ${classNames(plus).join(", ")}` : ""].filter(Boolean).join("\n");
-  return `<span class="b-cls${n >= 3 ? " triple" : ""}" title="${escapeHtml(tip)}">${"◆".repeat(n)}${plus.length ? `<b>+${"◆".repeat(plus.length)}</b>` : ""}${n + plus.length < 3 ? `<i>${"◇".repeat(3 - n - plus.length)}</i>` : ""}</span>`;
+  return `<span class="b-cls${n >= 3 ? " triple" : ""}" title="${escapeHtml(tip)}">${"◆".repeat(n)}${plus.length ? `<b>+${"◆".repeat(plus.length)}</b>` : ""}</span>`;
 }
 function classLine(r) {
   if (!r || isHidden("classes")) return "";
@@ -271,6 +325,7 @@ function spellHtml() {
 }
 
 function bindMeta() {
+  $("find-note").addEventListener("click", () => { find.cls = find.sem = false; renderBoard(); });
   $("made-mode").addEventListener("click", (e) => { const b = e.target.closest("[data-mode]"); if (b && (b.dataset.mode === "meta") !== !!spell) setSpell(!spell); });
   $("inp-made").addEventListener("input", () => {
     if (!spell) return;
@@ -279,8 +334,9 @@ function bindMeta() {
   });
   $("inp-made").addEventListener("keydown", (e) => { if (e.key === "Escape" && spell) { e.preventDefault(); setSpell(false); } });
   $("board").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-meta], [data-unmeta], [data-idea]");
+    const b = e.target.closest("[data-meta], [data-unmeta], [data-idea], [data-find]");
     if (!b) return;
+    if (b.dataset.find) { find[b.dataset.find] = !find[b.dataset.find]; return renderBoard(); }
     if (b.dataset.idea) { $("inp-made").value = b.dataset.idea; spellWith(b.dataset.idea); renderBoard(); return $("inp-made").focus(); }
     if (b.dataset.unmeta) { state.run.meta = state.run.meta.filter((m) => m.id !== +b.dataset.unmeta); metaPick = 0; return boardChanged(); }
     metaPick = metaPick === +b.dataset.meta ? 0 : +b.dataset.meta;

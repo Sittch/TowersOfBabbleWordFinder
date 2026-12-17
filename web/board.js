@@ -67,11 +67,12 @@ function openWords() {
   return [...new Set([...looseMods(), ...boardBuildings().filter((b) => freeSlots(b, rules))].map((m) => m.w))];
 }
 
-const semByMod = new Map(); // mod -> Map(building -> pct)
+// Looked up from the building's side, as the game does: the mod's side is an estimate.
+const semByHost = new Map(); // building -> Map(mod -> pct)
 function boardSem(mod, host, always = false) {
   if ((!always && isHidden("semantic")) || DB.semanticState !== "ready") return 0;
-  if (!semByMod.has(mod)) semByMod.set(mod, new Map(DB.semantic.bonusesForMod(mod)));
-  return semPct(semByMod.get(mod).get(host) || 0);
+  if (!semByHost.has(host)) semByHost.set(host, new Map(DB.semantic.bonusesForHost(host)));
+  return semPct(semByHost.get(host).get(mod) || 0);
 }
 
 // Quests the board can count by itself.
@@ -111,19 +112,21 @@ function renderBoard() {
       const at = spell.findIndex((s) => s.id === b.id);
       return `<button type="button" class="b-card b-letter c-${rec ? rec.meta.cls : "tower"}${at >= 0 ? " picked" : free.has(b) ? "" : " dim"}" data-item="${b.id}" aria-pressed="${at >= 0}"><b>${name[0]}</b>${name.slice(1)}${at >= 0 ? `<span class="b-at">${at + 1}</span>` : ""}</button>`;
     }
+    const star = b.start || (rules.startOne && rec && rec.kind === "TOWER") ? `<button type="button" class="b-star${b.start ? " on" : ""}" data-star="${b.id}" aria-pressed="${b.start}" aria-label="${name} is a starting building" title="${b.start ? "Starting building" : "Mark as a starting building"}${rules.startOne ? ": starting towers hold one mod on this level" : ""}">${b.start ? "★" : "☆"}</button>` : "";
     const own = buildingRecord(b), then = fits ? buildingRecord(b, curMod) : null;
     const cls = `b-card c-${rec ? rec.meta.cls : "tower"}${b.id === boardPick ? " picked" : ""}${fits ? " fits" : ""}${bonus ? " bonus" : ""}${curMod && !fits && curMod.on !== b.id ? " dim" : ""}${open ? "" : " full"}${cross ? (cross.on.includes(b.id) ? " inmeta" : " dim") : ""}`;
-    return `<div class="${cls}"><button type="button" class="b-name" data-item="${b.id}" aria-pressed="${b.id === boardPick}">${name}</button>${classPips(own, then)}${on.map((m) => modBtn(m, boardSem(m.w, b.w))).join("")}${empty}</div>`;
+    return `<div class="${cls}">${star}<button type="button" class="b-name" data-item="${b.id}" aria-pressed="${b.id === boardPick}">${name}</button>${classPips(own, then)}${on.map((m) => modBtn(m, boardSem(m.w, b.w))).join("")}${empty}</div>`;
   }).join("");
   const canAdd = curB && freeSlots(curB, rules) > 0;
-  el.innerHTML = `${builds.length ? `<div class="b-row"><span class="field-lbl">Buildings</span>${cards}</div>` : ""}
+  el.innerHTML = `${builds.length ? `<div class="b-row"><span class="field-lbl">Buildings</span>${cards}</div>${!spell && rules.startOne && builds.some((b) => isTowerWord(b.w)) && !builds.some((b) => b.start) ? `<div class="small b-hint">Starting towers hold one mod on this level. Click ☆ on the ones you started with.</div>` : ""}` : ""}
     ${spell ? spellHtml() : metaRowHtml()}
     ${loose.length && !spell ? `<div class="b-row"><span class="field-lbl">Unplaced mods</span>${loose.map((m) => modBtn(m, canAdd ? boardSem(m.w, curB.w) : 0, canAdd)).join("")}</div>` : ""}
     ${cur ? boardActionsHtml(cur, !!curMod, rules) : metaActionsHtml()}
     ${gone.length ? `<div class="b-row tiny muted"><span>Gone:</span>${gone.map((m) => `<button type="button" class="linkish" data-back="${m.id}" title="Put ${m.w.toUpperCase()} back on the board">${m.w.toUpperCase()}</button>`).join("")}</div>` : ""}`;
   syncMetaMode();
+  syncFind();
   if (hadFocus) {
-    const same = hadFocus.item ? `[data-item="${hadFocus.item}"]` : hadFocus.act ? `[data-act="${hadFocus.act}"]` : "";
+    const same = hadFocus.item ? `[data-item="${hadFocus.item}"]` : hadFocus.act ? `[data-act="${hadFocus.act}"]` : hadFocus.star ? `[data-star="${hadFocus.star}"]` : hadFocus.find ? `[data-find="${hadFocus.find}"]` : "";
     const next = (same && el.querySelector(same)) || (boardPick && el.querySelector(`[data-item="${boardPick}"]`)) || el.querySelector("button");
     if (next) next.focus({ preventScroll: true });
   }
@@ -142,12 +145,12 @@ function boardActionsHtml(cur, isMod, rules) {
     if (freeSlots(cur, rules)) hint = looseMods().length ? `Click a mod to put it on ${name}.` : "";
     else hint = `${whyNoSlot(cur)}.`;
     toggle("slot3", "3RD SLOT", cur.slot3, "Has the bonus mod slot from a major quest");
-    if (rules.startOne && rec && rec.kind === "TOWER") toggle("start", "STARTING TOWER", cur.start, "Starting towers hold one mod on this level");
+    toggle("start", "★ STARTING", cur.start, "You brought this building into the level");
     if (rec && rec.isCursed) toggle("one", "ONE-SLOT CURSE", cur.one, "Its curse leaves it one mod slot");
     button("gone", "GONE", `Destroyed or deleted in the game. It stays in your words made.${rules.back ? " Its mods come back to you on this level." : ""}`);
   }
   button("remove", "REMOVE", "Added by mistake: take the word off your list");
-  return `<div class="b-row b-actions"><b class="small">${name}</b>${acts.join("")}${hint ? `<span class="small muted">${hint}</span>` : ""}${isMod ? "" : classLine(buildingRecord(cur))}</div>`;
+  return `<div class="b-row b-actions"><b class="small">${name}</b>${acts.join("")}${hint ? `<span class="small muted">${hint}</span>` : ""}${isMod ? "" : classLine(buildingRecord(cur)) + findButtonsHtml(cur, rules)}</div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -206,6 +209,7 @@ function bindBoard() {
     const b = e.target.closest("button");
     if (!b) return;
     if (b.dataset.item) return boardClick(+b.dataset.item);
+    if (b.dataset.star) { const m = boardItem(+b.dataset.star); m.start = !m.start; return boardChanged(); }
     if (b.dataset.act) return boardAction(b.dataset.act);
     if (!b.dataset.back) return; // meta words: see bindMeta
     const back = boardItem(+b.dataset.back);
