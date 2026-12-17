@@ -10,6 +10,7 @@ A word finder for [Towers of Babble](https://store.steampowered.com/app/4984400/
 - Filter by length, stats, effects, resources, and whether a mod adds or multiplies, and sort by any stat, length, or DPS
 - Use All Tiles: find combinations of words that use every one of your letters
 - Level Select: search every level by word, difficulty, restriction, quest, faction, or map type, and apply its word restrictions and quests
+- Void levels: your starting letters filled in, and every relic offer in order, since both depend only on the level's word
 - Letter and harvest upgrades, relics, quest rewards, and (optionally) talents, included in every word's stats
 - Secret classes tagged, including those a word only reaches with your upgrades
 - Semantic bonuses, with words that match the ones you've already made tagged

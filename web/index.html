@@ -46,6 +46,7 @@
       </div>
       <div id="quest-slots" class="quest-slots"></div>
       <div id="quest-next" class="quest-next" hidden></div>
+      <div id="relic-next" class="quest-next relic-next" hidden></div>
       <div id="made-row" class="made-row">
         <span class="lbl-row"><button type="button" id="btn-board" class="fold" aria-controls="board" hidden></button><span class="field-lbl">Words made</span><button type="button" class="tip-btn" data-tip="Words you have made on this level only, not words from your game save. USE adds to it, or type them here.&#10;&#10;Click a mod, then a building, to put the mod on it, as you did in the game.&#10;&#10;META spells a meta word with the first letters of buildings that stand side by side in one unbroken row (left to right) or column (top to bottom). Click the buildings in order. To plan ahead, click a letter from your rack where a new building would go.&#10;&#10;◆ on a building is a secret class it has now, counting its upgrades, mods, and meta words but not auras.&#10;&#10;Words below that get a semantic bonus are tagged ⚭: mods that suit a building with a free slot, and buildings that suit a mod you haven't placed.&#10;&#10;Some level restrictions (different first letters, unique lengths, used-up letters) also depend on this list." aria-label="Words made: what this is for">?</button></span>
         <form id="made-form" class="row nowrap gap-sm" autocomplete="off"><span id="made-mode" class="seg" role="group" aria-label="What to add" hidden><button type="button" data-mode="word">WORD</button><button type="button" data-mode="meta" title="Add a meta word spelled by your buildings' first letters">META</button></span><input id="inp-made" class="text-input upper" placeholder="Add by hand…" spellcheck="false" aria-label="Add words made on this level"><button type="submit" id="btn-made-add" class="mini">ADD</button></form>
@@ -429,6 +430,7 @@
   <div id="toasts" class="toasts" aria-live="polite"></div>
   <script src="solver.js"></script>
   <script src="gamedata.js"></script>
+  <script src="void.js"></script>
   <script src="extras.js"></script>
   <script src="board.js"></script>
   <script src="meta.js"></script>

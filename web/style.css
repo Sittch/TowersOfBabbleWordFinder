@@ -758,3 +758,21 @@ button.used-mark:hover { background: #b71c1c; }
 .com-lv:hover:not(:disabled) { background: #dfeafb; }
 .com-lv.on { color: #fff; background: #1565c0; border-color: #1565c0; }
 .com-lv:disabled { opacity: .4; cursor: default; }
+
+/* Void levels: relic offers and starting letters */
+.relic-next .offers { list-style: none; margin: 6px 0; padding: 0; columns: 300px 3; column-gap: 20px; line-height: 1.3; }
+.relic-next .offers li { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; }
+.relic-next .offers li.now { column-span: all; align-items: stretch; }
+.offer-n { flex: none; width: 18px; text-align: right; font-size: 12px; font-weight: 700; color: #555; }
+.now .offer-n { padding-top: 7px; color: #1565c0; }
+.offer-chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.offer-chip { font: inherit; font-size: 11px; font-weight: 700; color: #111; background: #f4f4f4; border: 1px solid #c8c8c8; border-radius: 5px; padding: 3px 7px; cursor: pointer; }
+.offer-chip:hover { background: #eaf4ff; border-color: var(--blue-border); }
+.offer-chip.on { background: #dceeff; border-color: #1565c0; }
+.offer-chip.passed { color: #666; text-decoration: line-through; }
+.offer-cards { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px; align-items: stretch; }
+.offer-cards .mini { justify-self: start; align-self: center; }
+.relic-next .mini.on { background: #dceeff; border-color: #1565c0; color: #111; }
+.void-peek { font-size: 12px; background: #f4f4f4; border-radius: 6px; padding: 6px 10px; }
+.void-peek ol { margin: 0; padding-left: 20px; line-height: 1.5; }
+.peek-letters { font-weight: 800; letter-spacing: 1px; margin-left: 6px; }

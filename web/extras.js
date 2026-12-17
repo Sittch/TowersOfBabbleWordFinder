@@ -12,7 +12,7 @@ const MAX_HARVEST = 6; // GameController.HarvestUpgCosts
 
 const emptyRun = () => ({
   level: null, levelFilter: true, starterOnly: false, claimed: 0, cursor: 2, made: [], meta: [], semOnly: false,
-  harvest: 0, relics: [], talentsOn: false, talents: TALENT_ROWS.map(() => -1), communal: {},
+  harvest: 0, relics: [], rerolls: [], talentsOn: false, talents: TALENT_ROWS.map(() => -1), communal: {},
 });
 
 function readStore(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
@@ -32,6 +32,7 @@ function loadRun() {
   run.harvest = int(raw.harvest, 0, MAX_HARVEST);
   const known = new Set(RELICS.map((r) => r[0]));
   if (Array.isArray(raw.relics)) run.relics = [...new Set(raw.relics)].filter((r) => known.has(r));
+  if (Array.isArray(raw.rerolls)) run.rerolls = raw.rerolls.filter((n) => Number.isInteger(n) && n >= 0);
   run.talentsOn = !!raw.talentsOn;
   if (Array.isArray(raw.talents)) run.talents = TALENT_ROWS.map((row, i) => (row[raw.talents[i]] ? raw.talents[i] : -1));
   // Older saves kept two of them apart, and only counted them with permanent talents on.
@@ -560,6 +561,7 @@ function parseLevels(buf) {
       return {
         word: words[i], tier: tier[i], faction: meta.factions[ex & 15], terrain: meta.terrains[ex >> 4],
         descs: self.descIds(i).map((d) => meta.descs[d] ?? ONE_SIDE), majors, minors, goal, mystery,
+        ...(meta.curse && meta.curse[words[i]] ? { curse: meta.curse[words[i]] } : {}),
       };
     },
   };
@@ -583,7 +585,7 @@ function parseLevels(buf) {
 // Level Select dialog
 // ---------------------------------------------------------------------------
 const LV_PAGE = 40;
-const lv = { text: "", tiers: new Set(), faction: "", terrain: "", major: "", rules: [], sort: "easy", usedOnly: false, limit: LV_PAGE, shapes: new Set(), kinds: new Set(), stats: new Set(), cls: "" };
+const lv = { text: "", tiers: new Set(), faction: "", terrain: "", major: "", rules: [], sort: "easy", usedOnly: false, limit: LV_PAGE, shapes: new Set(), kinds: new Set(), stats: new Set(), cls: "", peek: new Set() };
 // What levels ask of starting buildings, as filters on the level's own word.
 const LV_SHAPES = [
   ["short", "6 LETTERS OR LESS", (w) => w.length <= 6],
@@ -706,7 +708,8 @@ function searchLevels() {
 const questLabel = ([kind, letter, target]) => questTitle(QUEST_KINDS[kind], { ...emptyQuest(), kind, letter, target });
 const minorLabel = (info, [kind]) => questTitle(QUEST_KINDS[kind], { ...emptyQuest(), kind, goal: info.goal });
 const levelMetaHtml = (info) => `<b style="color:${DIFFICULTY_COLORS[TIERS[info.tier]]}">${TIERS[info.tier]}</b> · ${DISPLAY_WAVES[info.tier]} waves · ${escapeHtml(info.faction)} · ${escapeHtml(info.terrain)}`;
-const restrictionChips = (descs) => descs.map((d) => `<span class="restr${isWordRule(d) ? " word" : ""}">${escapeHtml(descText(d))}</span>`).join("");
+// Void levels have one more rule, which the game shows from the difficulty alone.
+const restrictionChips = (info) => [...info.descs, ...(isVoid(info) ? [VOID_RULE] : [])].map((d) => `<span class="restr${isWordRule(d) ? " word" : ""}">${escapeHtml(descText(d))}</span>`).join("");
 
 /** Every stat the word has beyond a plain building, with the ones being filtered on highlighted. */
 function levelStatsHtml(rec) {
@@ -729,7 +732,8 @@ function renderLevelResults() {
       <div class="row between"><div class="row wrap gap-sm"><span class="unit-word c-${cls}">${info.word.toUpperCase()}</span>${rec ? `<span class="unit-kind c-${cls}">(${rec.meta.display})</span>${classFlagsHtml(rec)}` : ""}<span class="small">${levelMetaHtml(info)}</span></div>
         <button type="button" class="mini" data-lv-pick="${i}">SELECT</button></div>
       ${levelStatsHtml(rec)}
-      <div class="row wrap gap-sm">${restrictionChips(info.descs)}</div>
+      <div class="row wrap gap-sm">${restrictionChips(info)}${isVoid(info) ? `<button type="button" class="mini" data-lv-peek="${i}" aria-expanded="${lv.peek.has(i)}" title="Spoiler: what this level starts you with and offers first">${lv.peek.has(i) ? "HIDE" : "SHOW"} LETTERS AND RELICS</button>` : ""}</div>
+      ${isVoid(info) && lv.peek.has(i) ? voidPeekHtml(info) : ""}
       <div class="row wrap gap-sm tiny bold">${maj ? `<span><span class="qflag qt-0">MAJOR</span> ${escapeHtml(maj)}</span>` : ""}${info.minors.slice(0, 2).map((m, k) => `<span><span class="qflag qt-${k + 1}">Q${k + 1}</span> ${escapeHtml(minorLabel(info, m))}</span>`).join("")}</div>
     </div>`;
   }).join("") + (found.length > shown.length ? `<div class="more-row"><span class="small bold muted">Showing ${fmtInt(shown.length)} of ${fmtInt(found.length)}</span><button type="button" class="pill" data-lv-more="1">SHOW ${fmtInt(Math.min(LV_PAGE, found.length - shown.length))} MORE</button></div>` : "")
@@ -778,6 +782,11 @@ async function startLevel(info) {
     clearSearch();
     updateLetterCount();
   }
+  if (isVoid(info) && !$("inp-letters").value.trim()) {
+    $("inp-letters").value = startingLetters(info);
+    updateLetterCount();
+    toast("Filled in your starting letters", "ok");
+  }
   state.applied = formSnapshot();
   updatePending();
   syncControls();
@@ -786,7 +795,7 @@ async function startLevel(info) {
   state.sem = new Map();
   semJob++;
   rulesCache = null;
-  questPeek = false;
+  questPeek = relicPeek = false;
   state.quests = [0, 1, 2].map((i) => (info ? levelQuest(i) : emptyQuest()));
   state.mysteryHits = [null, null, null];
   saveRun(); saveBoosts(); saveQuests();
@@ -851,6 +860,62 @@ function renderQuestNext() {
   box.innerHTML = `<ol>${items.join("")}</ol><div class="tiny muted">After the last one, the same order starts over with new words and rewards.</div>`;
 }
 
+// ---------------------------------------------------------------------------
+// Void levels: relic offers and starting letters (worked out in void.js)
+// ---------------------------------------------------------------------------
+let relicPeek = false;
+const relicDef = (id) => RELICS.find((r) => r[0] === id);
+function renderRelicOffers() {
+  const run = state.run, box = $("relic-next");
+  if (!isVoid(run.level)) relicPeek = false;
+  box.hidden = !relicPeek;
+  if (!relicPeek) { box.innerHTML = ""; return; }
+  const offers = relicOffers(run.level, run.relics, run.rerolls), now = offers.reduce((n, o, k) => (o.took ? k + 1 : n), 0);
+  const item = (o, k) => {
+    const reroll = o.canReroll ? `<button type="button" class="mini${o.rerolled ? " on" : ""}" data-reroll="${k}" aria-pressed="${o.rerolled}" title="${o.rerolled ? "Go back to the relics before the reroll" : "INDECISIVE: see what a reroll gives. The offers after it move up too"}">${o.rerolled ? "REROLLED" : "REROLL"}</button>` : "";
+    const pick = (id) => {
+      const [, name, desc] = relicDef(id), on = o.took === id, gift = id === "indecisive" && o.bonus ? `Also gives you ${relicDef(o.bonus)[1]}` : "";
+      const attrs = `data-offer="${id}" data-at="${k}" aria-pressed="${on}"`;
+      return k === now
+        ? `<button type="button" class="upg-choice" ${attrs}><b class="small">${name}</b><span class="tiny">${escapeHtml(desc)}</span>${gift ? `<span class="tiny bold">${gift}</span>` : ""}</button>`
+        : `<button type="button" class="offer-chip${on ? " on" : o.took ? " passed" : ""}" ${attrs} title="${escapeHtml(desc)}${gift ? `. ${gift}` : ""}">${name}${gift ? ` + ${relicDef(o.bonus)[1]}` : ""}</button>`;
+    };
+    return `<li class="${k === now ? "now" : ""}"><span class="offer-n">${k + 1}</span><span class="${k === now ? "offer-cards" : "offer-chips"}">${o.ids.map(pick).join("")}${reroll}</span></li>`;
+  };
+  box.innerHTML = `<div class="small bold">Click the relic you take. The others in that offer won't come back.</div><ol class="offers">${offers.map(item).join("")}</ol>
+    <div class="tiny muted">Offers you get from waves and offers you buy both come from this list, in this order.</div>`;
+}
+/** Add or remove a relic. On a Void level the one INDECISIVE comes with is known, so it goes along. */
+function setRelic(id, on) {
+  const run = state.run;
+  const gift = () => { const o = id === "indecisive" && isVoid(run.level) && relicOffers(run.level, run.relics, run.rerolls).find((x) => x.took === id); return o ? o.bonus : ""; };
+  const was = on ? "" : gift();
+  run.relics = run.relics.filter((x) => x !== id && x !== was);
+  if (!on) return;
+  run.relics.push(id);
+  const extra = gift();
+  if (extra && !run.relics.includes(extra)) { run.relics.push(extra); toast(`INDECISIVE also gave you ${relicDef(extra)[1]}`, "ok"); }
+}
+/** Take a relic from an offer, or put it back. Only one can be taken from each offer. */
+function takeOffer(k, id) {
+  const run = state.run, o = relicOffers(run.level, run.relics, run.rerolls)[k];
+  if (!o || !o.ids.includes(id)) return;
+  if (o.took) setRelic(o.took, false);
+  if (o.took !== id) setRelic(id, true);
+}
+/** CLEVER and BRILLIANT change how many letters you start with, so letters you haven't touched yet follow. */
+function keepStartingLetters(change) {
+  const L = state.run.level, box = $("inp-letters"), same = isVoid(L) && box.value.trim().toUpperCase() === startingLetters(L);
+  change();
+  if (same) { box.value = startingLetters(L); updateLetterCount(); state.applied = formSnapshot(); }
+}
+/** What a Void level starts you with and offers first, for Level Select. */
+function voidPeekHtml(info) {
+  const offers = relicOffers(info).slice(0, 4);
+  return `<div class="void-peek"><div><b class="small">Starting letters</b> <span class="peek-letters">${startingLetters(info).split("").join(" ")}</span></div><b class="small">First relic offers</b>
+    <ol>${offers.map((o) => `<li>${o.ids.map((id) => `<span title="${escapeHtml(relicDef(id)[2])}">${relicDef(id)[1]}</span>`).join(", ")}</li>`).join("")}</ol></div>`;
+}
+
 /** Claim a minor quest's reward. The other one moves up and, on a known level, the next one joins after it. */
 function claimMinor(slot, stat) {
   const run = state.run;
@@ -899,10 +964,11 @@ function renderLevelPanel() {
   if (L) {
     const starter = levelRules().starter.length > 0, gone = exhaustedLetters();
     bar.innerHTML = `<span class="level-name">${L.word.toUpperCase()}</span><span class="small">${levelMetaHtml(L)}</span>
-      ${restrictionChips(L.descs)}${gone ? `<span class="restr word">Used up: ${gone.toUpperCase().split("").join(" ")}</span>` : ""}
+      ${restrictionChips(L)}${gone ? `<span class="restr word">Used up: ${gone.toUpperCase().split("").join(" ")}</span>` : ""}
       <span class="lv-break"></span>${starter ? `<button type="button" class="pill toggle small-pill${run.starterOnly ? " on" : ""}" data-level="starter" aria-pressed="${run.starterOnly}" title="Only list buildings you may bring into this level">STARTING BUILDINGS</button>` : ""}
-        <button type="button" class="pill small-pill" data-level="filter" title="${run.levelFilter ? "Show words this level's restrictions don't allow, tagged BLOCKED" : "Hide words this level's restrictions don't allow"}">${run.levelFilter ? `SHOW BLOCKED${state.levelHidden ? ` (${fmtInt(state.levelHidden)})` : ""}` : "HIDE BLOCKED"}</button>${L.minors.length ? `<button type="button" class="pill toggle small-pill${questPeek ? " on" : ""}" data-level="next" aria-expanded="${questPeek}" aria-controls="quest-next" title="Spoiler: the minor quests coming up on this level">NEXT QUESTS</button>` : ""}`;
+        <button type="button" class="pill small-pill" data-level="filter" title="${run.levelFilter ? "Show words this level's restrictions don't allow, tagged BLOCKED" : "Hide words this level's restrictions don't allow"}">${run.levelFilter ? `SHOW BLOCKED${state.levelHidden ? ` (${fmtInt(state.levelHidden)})` : ""}` : "HIDE BLOCKED"}</button>${L.minors.length ? `<button type="button" class="pill toggle small-pill${questPeek ? " on" : ""}" data-level="next" aria-expanded="${questPeek}" aria-controls="quest-next" title="Spoiler: the minor quests coming up on this level">NEXT QUESTS</button>` : ""}${isVoid(L) ? `<button type="button" class="pill toggle small-pill${relicPeek ? " on" : ""}" data-level="relics" aria-expanded="${relicPeek}" aria-controls="relic-next" title="Spoiler: every relic this level offers, in order">RELIC OFFERS</button>` : ""}`;
   }
+  renderRelicOffers();
   const chips = state.boosts.map((b, i) =>
     `<span class="boost-chip" title="Quest reward for ${SCOPE_TEXT[GLOBAL_BUFF_BY_KEY[b.key][3]]}">${escapeHtml(boostText(b.key, b.value))}<button type="button" data-boost-remove="${i}" aria-label="Remove ${escapeHtml(boostText(b.key, b.value))}">✕</button></span>`);
   const letters = Object.keys(state.letterUpgrades).length;
@@ -976,9 +1042,9 @@ function clearUpgradeTab() {
   const run = state.run;
   if (upgTab === "letters") { clearLetterUpgrades(); return renderBonusTabs(); }
   if (upgTab === "harvest") run.harvest = 0;
-  if (upgTab === "relics") run.relics = [];
+  if (upgTab === "relics") run.relics = run.rerolls = [];
   if (upgTab === "rewards") { state.boosts = []; saveBoosts(); }
-  if (upgTab === "talents") run.talents = TALENT_ROWS.map(() => -1);
+  if (upgTab === "talents") keepStartingLetters(() => { run.talents = TALENT_ROWS.map(() => -1); });
   if (upgTab === "communal") run.communal = {};
   bonusesChanged();
   renderBonusTabs();
@@ -1021,10 +1087,22 @@ function bindExtras() {
     const b = e.target.closest("[data-level]");
     if (!b) return;
     if (b.dataset.level === "next") { questPeek = !questPeek; renderQuestNext(); return renderLevelPanel(); }
+    if (b.dataset.level === "relics") { relicPeek = !relicPeek; return renderLevelPanel(); }
     const key = b.dataset.level === "filter" ? "levelFilter" : "starterOnly";
     state.run[key] = !state.run[key];
     saveRun();
     runSearch(true);
+  });
+  $("relic-next").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-offer], [data-reroll]");
+    if (!b) return;
+    const run = state.run, n = +b.dataset.reroll;
+    if (b.dataset.offer) takeOffer(+b.dataset.at, b.dataset.offer);
+    else run.rerolls = run.rerolls.includes(n) ? run.rerolls.filter((x) => x !== n) : [...run.rerolls, n];
+    const same = b.dataset.offer ? `[data-offer="${b.dataset.offer}"]` : `[data-reroll="${n}"]`;
+    bonusesChanged();
+    const again = $("relic-next").querySelector(same);
+    if (again) again.focus({ preventScroll: true });
   });
   $("made-form").addEventListener("submit", (e) => { e.preventDefault(); if (spell) return addMeta(); addMadeWords($("inp-made").value); $("inp-made").value = ""; });
   $("btn-sem-only").addEventListener("click", () => { state.run.semOnly = !state.run.semOnly; saveRun(); runSearch(true); });
@@ -1069,6 +1147,7 @@ function bindExtras() {
     }
     if ((v = at("flip")) !== null) { lv.rules[v][1] = !lv.rules[v][1]; return redo(); }
     if ((v = at("drop")) !== null) { lv.rules.splice(+v, 1); return redo(); }
+    if ((v = at("peek")) !== null) { flip(lv.peek, +v); renderLevelResults(); const b = $("lv-results").querySelector(`[data-lv-peek="${v}"]`); if (b) b.focus(); return; }
     if (at("more") !== null) { lv.limit += LV_PAGE; return renderLevelResults(); }
     if ((v = at("pick")) !== null) startLevel(LEVELS.info(+v)).then((ok) => { if (ok) $("dlg-level").close(); });
   });
@@ -1081,15 +1160,15 @@ function bindExtras() {
     const run = state.run, h = e.target.closest("[data-harvest]"), r = e.target.closest("[data-relic]"), t = e.target.closest("[data-talent]");
     if (removeBoost(e)) return renderBonusTabs();
     if (h) run.harvest = +h.dataset.harvest;
-    else if (r) { const id = r.dataset.relic; run.relics = run.relics.includes(id) ? run.relics.filter((x) => x !== id) : [...run.relics, id]; }
-    else if (t) { const [i, j] = t.dataset.talent.split(":").map(Number); run.talents[i] = run.talents[i] === j ? -1 : j; }
+    else if (r) { const id = r.dataset.relic; setRelic(id, !run.relics.includes(id)); }
+    else if (t) { const [i, j] = t.dataset.talent.split(":").map(Number); keepStartingLetters(() => { run.talents[i] = run.talents[i] === j ? -1 : j; }); }
     else return;
     const top = $("relic-list").scrollTop;
     bonusesChanged();
     renderBonusTabs();
     $("relic-list").scrollTop = top;
   });
-  $("chk-talents").addEventListener("change", (e) => { state.run.talentsOn = e.target.checked; bonusesChanged(); renderBonusTabs(); });
+  $("chk-talents").addEventListener("change", (e) => { keepStartingLetters(() => { state.run.talentsOn = e.target.checked; }); bonusesChanged(); renderBonusTabs(); });
   $("communal-list").addEventListener("click", (e) => {
     const b = e.target.closest("[data-communal]");
     if (!b) return;
