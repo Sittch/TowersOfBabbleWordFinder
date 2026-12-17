@@ -823,6 +823,10 @@ class UnitRecord {
   formatPriority(key, val) {
     const mod = this.kind === "MOD";
     const prefix = mod ? "+" : "";
+    if (mod) { // a mod that multiplies the stat shows ×, not +
+      const own = this.deltas.filter(([s]) => s === (key === "health" ? "toughness" : key)), d = own.find(([, op]) => op === state.modOp) || own[0];
+      if (d && d[1] === "mult") return [fmtDelta("mult", d[2]), prettyName(d[0]), "pos"];
+    }
     switch (key) {
       case "damage":
         return [`${prefix}${fmtNum(val, 1)}`, "Damage", mod || val > 5.01 ? "pos" : val < 4.99 ? "neg" : "neutral"];
