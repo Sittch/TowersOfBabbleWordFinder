@@ -12,7 +12,7 @@ const MAX_HARVEST = 6; // GameController.HarvestUpgCosts
 
 const emptyRun = () => ({
   level: null, levelFilter: true, starterOnly: false, claimed: 0, cursor: 2, made: [], meta: [], semOnly: false,
-  harvest: 0, relics: [], talentsOn: false, talents: TALENT_ROWS.map(() => -1), diligent: 0,
+  harvest: 0, relics: [], talentsOn: false, talents: TALENT_ROWS.map(() => -1), diligent: 0, expansive: 0,
 });
 
 function readStore(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
@@ -35,6 +35,7 @@ function loadRun() {
   run.talentsOn = !!raw.talentsOn;
   if (Array.isArray(raw.talents)) run.talents = TALENT_ROWS.map((row, i) => (row[raw.talents[i]] ? raw.talents[i] : -1));
   run.diligent = int(raw.diligent, 0, DILIGENT_PCT.length - 1);
+  run.expansive = int(raw.expansive, 0, EXPANSIVE_ADD.length - 1);
   return run;
 }
 function saveRun() { try { localStorage.setItem(RUN_KEY, JSON.stringify({ ...state.run, words: madeWords() })); } catch { /* ignore */ } }
@@ -769,7 +770,7 @@ async function startLevel(info) {
   if (clearLetters && $("inp-letters").value.trim()) items.push("Your available letters");
   if (items.length && !state.skipLevelWarning && !(await confirmNewLevel(info, items))) return false;
   const keep = state.run;
-  state.run = { ...emptyRun(), levelFilter: keep.levelFilter, talentsOn: keep.talentsOn, talents: keep.talents, diligent: keep.diligent, level: info };
+  state.run = { ...emptyRun(), levelFilter: keep.levelFilter, talentsOn: keep.talentsOn, talents: keep.talents, diligent: keep.diligent, expansive: keep.expansive, level: info };
   if (clearLetters) {
     clearSearch();
     updateLetterCount();
@@ -958,6 +959,8 @@ function renderBonusTabs() {
   $("talent-rows").innerHTML = TALENT_ROWS.map((row, i) => `<div class="talent-row">${row.map(([name, desc, eff], j) => `<button type="button" class="upg-choice${run.talents[i] === j ? " active" : ""}" data-talent="${i}:${j}" aria-pressed="${run.talents[i] === j}"${run.talentsOn ? "" : " disabled"}><b class="small">${name}</b><span class="tiny">${desc}${eff ? "" : ` <span class="muted">(not a word stat)</span>`}</span></button>`).join("")}</div>`).join("");
   $("sel-diligent").innerHTML = DILIGENT_PCT.map((p, i) => `<option value="${i}"${run.diligent === i ? " selected" : ""}>${i ? `Level ${i}: +${p}%` : "None"}</option>`).join("");
   $("sel-diligent").disabled = !run.talentsOn;
+  $("sel-expansive").innerHTML = EXPANSIVE_ADD.map((n, i) => `<option value="${i}"${run.expansive === i ? " selected" : ""}>${i ? `Level ${i}: +${n}` : "None"}</option>`).join("");
+  $("sel-expansive").disabled = !run.talentsOn;
 }
 function clearUpgradeTab() {
   const run = state.run;
@@ -965,7 +968,7 @@ function clearUpgradeTab() {
   if (upgTab === "harvest") run.harvest = 0;
   if (upgTab === "relics") run.relics = [];
   if (upgTab === "rewards") { state.boosts = []; saveBoosts(); }
-  if (upgTab === "talents") { run.talents = TALENT_ROWS.map(() => -1); run.diligent = 0; }
+  if (upgTab === "talents") { run.talents = TALENT_ROWS.map(() => -1); run.diligent = run.expansive = 0; }
   bonusesChanged();
   renderBonusTabs();
 }
@@ -1077,6 +1080,8 @@ function bindExtras() {
   });
   $("chk-talents").addEventListener("change", (e) => { state.run.talentsOn = e.target.checked; bonusesChanged(); renderBonusTabs(); });
   $("sel-diligent").addEventListener("change", (e) => { state.run.diligent = +e.target.value; bonusesChanged(); });
+  $("sel-expansive").addEventListener("change", (e) => { state.run.expansive = +e.target.value; saveRun(); renderLimits(); });
+  $("limit-notes").addEventListener("click", (e) => { if (e.target.closest("button")) openUpgrades("talents"); });
   $("add-type").innerHTML = GLOBAL_BUFFS.map(([k, label, , sc]) => `<option value="${k}">${escapeHtml(label)} (${SCOPE_TEXT[sc]})</option>`).join("");
   const syncAdd = () => { $("add-val").value = GLOBAL_BUFF_BY_KEY[$("add-type").value][2]; };
   syncAdd();

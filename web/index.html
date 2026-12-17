@@ -125,6 +125,7 @@
           <select id="sel-class" class="text-input select sel-class" aria-label="Secret class" hidden></select>
           <button type="button" id="btn-show" class="pill small-pill" title="Choose which details of words to show">SHOW / HIDE</button></span>
       </div>
+      <div id="limit-notes" class="limit-notes" role="status" hidden></div>
       <div class="row wrap gap-sm view-bar" role="group" aria-label="Show">
         <div class="row gap-sm" id="kind-buttons">
           <button type="button" class="pill kind" data-kind="TOWER">TOWERS</button>
@@ -257,6 +258,7 @@
         <dt>Mystery word</dt><dd>Type part of the definition the game shows, then click the matching word.</dd>
         <dt>Words made</dt><dd>Words from this level only. It never includes words from your game save.</dd>
         <dt>Buildings, mods</dt><dd>Click a mod, then a building, to put it there. Full buildings and placed mods stop showing up in semantic matches, and <b>Fully modded</b> and <b>3 of a kind</b> count themselves. Click a building to mark it as gone or give it a third slot.</dd>
+        <dt>Building limits</dt><dd>You can have 30 buildings, or 15 on some levels, plus any from the <b>EXPANSIVE</b> talent. A warning shows under Results when you have room for 2 or fewer, and on levels where you can't have more towers than harvesters. Mark buildings you lose as <b>GONE</b> to keep the count right.</dd>
         <dt>Meta words</dt><dd>Switch to <b>META</b> and click buildings in order. Click one of your letters instead to plan a new building there. Then <b>FIND</b> lists the buildings you could make for that spot, and <b>USE</b> fills it in.</dd>
         <dt>New level</dt><dd>Clears your letters, filters, words made, quests, and upgrades. Talents, favorites, and used-word checks stay.</dd>
       </dl></details>
@@ -351,6 +353,7 @@
         <p class="small muted">Off by default. Pick the talent you chose in each row; they stay when you start a new level.</p>
         <div id="talent-rows" class="talent-rows"></div>
         <div class="row wrap gap-sm"><label class="small" for="sel-diligent"><b>DILIGENT</b> (communal): extra stats from minor quests</label><select id="sel-diligent" class="text-input select reward-type"></select></div>
+        <div class="row wrap gap-sm"><label class="small" for="sel-expansive"><b>EXPANSIVE</b> (communal): higher building limit</label><select id="sel-expansive" class="text-input select reward-type"></select></div>
       </div>
       <div class="row end">
         <div class="row gap-sm">

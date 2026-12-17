@@ -161,3 +161,5 @@ const TALENT_ROWS = [
 ];
 // DILIGENT (communal talent): extra % on minor quest rewards, by level.
 const DILIGENT_PCT = [0, 25, 50, 75, 100, 125];
+// EXPANSIVE (communal talent): extra building limit, by level.
+const EXPANSIVE_ADD = [0, 5, 8, 12, 16, 20];

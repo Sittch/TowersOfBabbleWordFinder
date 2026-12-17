@@ -14,6 +14,7 @@ A word finder for [Towers of Babble](https://store.steampowered.com/app/4984400/
 - Secret classes tagged, including those a word only reaches with your upgrades
 - Semantic bonuses, with words that match the ones you've already made tagged
 - Your buildings and the mods on them, so semantic matches only use free slots and mods you haven't placed
+- Warnings when you're close to the building limit, or to having more towers than harvesters on levels that don't allow it
 - Meta words spelled with your buildings' first letters, and the secret classes each building has with its mods and meta words, with room to plan buildings you haven't made yet
 - Mods that add a secret class to, or have a semantic bonus on, a building you pick
 - Quest tracking, with the words that count towards each quest tagged

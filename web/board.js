@@ -93,6 +93,37 @@ function whyNoSlot(b) {
   return rules.towers && !modsOn(b).length ? `Only ${rules.towers} towers can hold mods on this level` : `${name} has no free mod slot`;
 }
 
+// ---------------------------------------------------------------------------
+// Building limits, as GameController.TryPlaceStructure checks them. Every building made counts until it's GONE.
+// ---------------------------------------------------------------------------
+const NEAR_LIMIT = 2; // the game starts warning with this many spots left (BuildLimitCallout)
+function buildLimits() {
+  const run = state.run, descs = run.level ? run.level.descs : [], all = boardBuildings();
+  const low = descs.map((d) => /^Your building limit is (\d+)/.exec(d)).find(Boolean);
+  const towers = all.filter((b) => isTowerWord(b.w)).length;
+  return {
+    built: all.length, max: (low ? +low[1] : 30) + (run.talentsOn ? EXPANSIVE_ADD[run.expansive] : 0),
+    towers, harvesters: all.length - towers, capped: descs.some((d) => /^You cannot have more towers than harvesters/.test(d)),
+  };
+}
+/** Warnings under Results when you're close to a limit on buildings. */
+function renderLimits() {
+  const { built, max, towers, harvesters, capped } = buildLimits(), left = max - built, spare = harvesters - towers, notes = [];
+  const n = (c, one) => `${c} ${one}${c === 1 ? "" : "s"}`;
+  if (left <= NEAR_LIMIT) {
+    const text = left > 0 ? `Room for ${left} more.` : left === 0 ? "You can't place another until one is gone." : "That's over the limit. Click any you no longer have and mark them GONE.";
+    const ask = state.run.talentsOn && state.run.expansive ? "" : ` <button type="button" class="linkish" title="This communal talent raises the limit. Set its level in Upgrades">Have EXPANSIVE?</button>`;
+    notes.push([left > 0, `<b>${built} / ${max} buildings.</b> ${text}${ask}`]);
+  }
+  if (capped && spare <= NEAR_LIMIT) {
+    const have = `<b>${n(towers, "tower")}, ${n(harvesters, "harvester")}.</b>`;
+    notes.push([spare > 0, spare > 0 ? `${have} Room for ${n(spare, "more tower")} before you need another harvester.` : `${have} Place ${n(1 - spare, towers ? "more harvester" : "harvester")} before your ${towers ? "next" : "first"} tower.`]);
+  }
+  const el = $("limit-notes");
+  el.hidden = !notes.length;
+  el.innerHTML = notes.map(([near, html]) => `<div class="limit-note${near ? "" : " full"}"><span aria-hidden="true">⚠</span><span>${html}</span></div>`).join("");
+}
+
 /** Words whose semantic matches still matter: mods not placed yet, and buildings with room. */
 function openWords() {
   const rules = slotRules();
@@ -166,6 +197,7 @@ function renderBoard() {
     ${gone.length ? `<div class="b-row tiny muted"><span>Gone:</span>${gone.map((m) => `<button type="button" class="linkish" data-back="${m.id}" title="Put ${m.w.toUpperCase()} back on the board">${m.w.toUpperCase()}</button>`).join("")}</div>` : ""}`;
   syncMetaMode();
   syncFind();
+  renderLimits();
   if (hadFocus) {
     const same = hadFocus.item ? `[data-item="${hadFocus.item}"]` : hadFocus.act ? `[data-act="${hadFocus.act}"]` : hadFocus.up ? `[data-up="${hadFocus.up}"]` : hadFocus.star ? `[data-star="${hadFocus.star}"]` : hadFocus.find ? `[data-find="${hadFocus.find}"]` : "";
     const next = (same && el.querySelector(same)) || (boardPick && el.querySelector(`[data-item="${boardPick}"]`)) || el.querySelector("button");
