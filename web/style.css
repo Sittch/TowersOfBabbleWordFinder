@@ -7,7 +7,7 @@
 }
 
 :root {
-  --bg: #cfdde6;
+  --bg: #b9cdec;
   --panel: #f4f4f4;
   --panel-border: #b7b7b7;
   --text: #111111;
@@ -38,8 +38,10 @@ body {
   line-height: 1.4;
 }
 
-/* A fixed layer, so the sky stays put and is only painted once */
-body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--bg) url("sky.svg") center / cover no-repeat; will-change: transform; }
+/* A fixed layer, so the painting stays put and is only painted once */
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; will-change: transform;
+  /* Bruegel's painting recolored with the game's blue, #8EB9FF, then lightened with it */
+  background: linear-gradient(#8eb9ff4d, #8eb9ff4d), linear-gradient(#8eb9ffbf, #8eb9ffbf), url("babel.jpg") center 20% / cover no-repeat var(--bg); background-blend-mode: screen, color, normal; }
 
 .shell { max-width: 940px; margin: 0 auto; padding: 16px 16px 32px; display: flex; flex-direction: column; gap: 12px; }
 
@@ -57,7 +59,7 @@ h3 { margin: 18px 0 6px; font-size: 12px; text-transform: uppercase; letter-spac
 p { margin: 4px 0; }
 code { background: #e6e6e6; border-radius: 3px; padding: 0 4px; font-size: 0.92em; }
 
-.header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-bottom: 10px; border-bottom: 2px solid var(--panel-border); }
+.header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 16px; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 10px; }
 .header-right { display: flex; gap: 4px; }
 .icon-btn {
   width: 36px; height: 36px; border-radius: 50%; border: none; background: transparent; color: var(--muted);
@@ -281,7 +283,7 @@ button.used-mark:hover { background: #b71c1c; }
 .more-row .pill { height: 30px; }
 .center { align-self: center; }
 
-.footer { text-align: center; padding: 8px 12px; }
+.footer { text-align: center; padding: 8px 12px; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 10px; }
 
 /* Dialogs */
 .dialog { border: 1px solid var(--panel-border); border-radius: 12px; padding: 0; width: min(560px, calc(100vw - 24px)); background: var(--panel); color: var(--text); }

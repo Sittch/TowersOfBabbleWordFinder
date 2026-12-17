@@ -40,4 +40,4 @@ powershell -ExecutionPolicy Bypass -File web/tools/extract/extract_game_data.ps1
 
 ---
 
-This is a browser version of the original desktop app by [Mootzfeldt](https://github.com/Mootzfeldt/TowersOfBabbleWordFinder), whose design and word data extraction it's built on. Towers of Babble and all its data belong to [Everybody House Games](https://everybodyhousegames.com/). This is a fan-made tool and isn't affiliated with them.
+This is a browser version of the original desktop app by [Mootzfeldt](https://github.com/Mootzfeldt/TowersOfBabbleWordFinder), whose design and word data extraction it's built on. Towers of Babble and all its data belong to [Everybody House Games](https://everybodyhousegames.com/). This is a fan-made tool and isn't affiliated with them. The background is Pieter Bruegel the Elder's *The Tower of Babel* (Vienna, 1563), a [public domain image from Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Pieter_Bruegel_the_Elder_-_The_Tower_of_Babel_(Vienna)_-_Google_Art_Project_-_edited.jpg), recolored in the browser.
