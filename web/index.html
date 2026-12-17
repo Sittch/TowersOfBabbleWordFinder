@@ -44,26 +44,10 @@
         <button type="button" id="btn-upgrades" class="upg-btn" title="Letter upgrades, harvest, relics, quest rewards and talents"><span aria-hidden="true">▲</span> UPGRADES</button>
         <div id="quest-boosts" class="quest-boosts"></div>
       </div>
-      <div class="row between wrap">
-        <div class="row gap-sm">
-          <button type="button" id="btn-quest-collapse" class="q-collapse" aria-controls="quest-slots" aria-expanded="true" title="Hide quests">▾</button>
-          <span class="field-lbl">Quests</span>
-          <button type="button" id="btn-quests" class="q-help" title="All quests and their targets" aria-label="All quests and their targets">?</button>
-          <button type="button" id="btn-quest-next" class="mini ghost" aria-controls="quest-next" title="Spoiler: the minor quests coming up on this level" hidden>PEEK NEXT</button>
-        </div>
-        <div id="quest-filter" class="row gap-sm wrap" role="group" aria-label="Only show words for these quests" hidden>
-          <span class="field-lbl">Only show</span>
-          <button type="button" class="pill toggle small-pill qf qf-0" data-qf="0">MAJOR</button>
-          <button type="button" class="pill toggle small-pill qf qf-1" data-qf="1">MINOR 1</button>
-          <button type="button" class="pill toggle small-pill qf qf-2" data-qf="2">MINOR 2</button>
-          <button type="button" id="btn-qf-mode" class="mini res-mode" hidden>ANY</button>
-        </div>
-      </div>
-      <div id="quest-summary" class="quest-summary" hidden></div>
       <div id="quest-slots" class="quest-slots"></div>
       <div id="quest-next" class="quest-next" hidden></div>
       <div id="made-row" class="made-row">
-        <span class="lbl-row"><span class="field-lbl">Words made</span><button type="button" class="tip-btn" data-tip="Words you have made on this level only, not words from your game save. USE adds to it, or type them here.&#10;&#10;Click a mod, then a building, to put the mod on it, as you did in the game.&#10;&#10;META spells a meta word with the first letters of buildings that stand side by side in one unbroken row (left to right) or column (top to bottom). Click the buildings in order. To plan ahead, click a letter from your rack where a new building would go.&#10;&#10;◆ on a building is a secret class it has now, counting its upgrades, mods and meta words but not auras.&#10;&#10;Words below that get a semantic bonus are tagged ⚭: mods that suit a building with a free slot, and buildings that suit a mod you haven't placed.&#10;&#10;Some level restrictions (different first letters, unique lengths, used-up letters) also depend on this list." aria-label="Words made: what this is for">?</button></span>
+        <span class="lbl-row"><button type="button" id="btn-board" class="fold" aria-controls="board" hidden></button><span class="field-lbl">Words made</span><button type="button" class="tip-btn" data-tip="Words you have made on this level only, not words from your game save. USE adds to it, or type them here.&#10;&#10;Click a mod, then a building, to put the mod on it, as you did in the game.&#10;&#10;META spells a meta word with the first letters of buildings that stand side by side in one unbroken row (left to right) or column (top to bottom). Click the buildings in order. To plan ahead, click a letter from your rack where a new building would go.&#10;&#10;◆ on a building is a secret class it has now, counting its upgrades, mods and meta words but not auras.&#10;&#10;Words below that get a semantic bonus are tagged ⚭: mods that suit a building with a free slot, and buildings that suit a mod you haven't placed.&#10;&#10;Some level restrictions (different first letters, unique lengths, used-up letters) also depend on this list." aria-label="Words made: what this is for">?</button></span>
         <form id="made-form" class="row nowrap gap-sm" autocomplete="off"><span id="made-mode" class="seg" role="group" aria-label="What to add" hidden><button type="button" data-mode="word">WORD</button><button type="button" data-mode="meta" title="Add a meta word spelled by your buildings' first letters">META</button></span><input id="inp-made" class="text-input upper" placeholder="Add by hand…" spellcheck="false" aria-label="Add words made on this level"><button type="submit" id="btn-made-add" class="mini">ADD</button></form>
         <button type="button" id="btn-sem-only" class="pill toggle small-pill" title="Only list words with a semantic bonus with an unplaced mod or a building that has a free slot" hidden>SEMANTIC MATCHES ONLY</button>
         <button type="button" id="btn-made-clear" class="mini ghost" hidden>CLEAR</button>
@@ -125,41 +109,30 @@
     </section>
 
     <section class="panel results-panel" id="results-panel" hidden>
-      <div class="row between">
-        <span class="row gap-sm"><span class="field-lbl">Results</span><span id="lbl-result-count" class="small bold muted">0 words found</span><button type="button" id="find-note" class="mini" title="Show all words again" hidden></button></span>
-        <span class="row gap-sm"><select id="sel-class" class="text-input select sel-class" aria-label="Secret class" hidden></select>
-          <button type="button" id="btn-show" class="pill small-pill" title="Choose which details of words to show">SHOW / HIDE</button></span>
-      </div>
-      <div class="view-bar">
-        <div class="col">
-          <span class="field-lbl">Show</span>
-          <div class="row wrap gap-sm">
-            <div class="row gap-sm" id="kind-buttons">
-              <button type="button" class="pill kind" data-kind="TOWER">TOWERS</button>
-              <button type="button" class="pill kind" data-kind="MOD">MODS</button>
-              <button type="button" class="pill kind" data-kind="HARVESTER">HARVESTERS</button>
-            </div>
-            <div class="row gap-sm res-group" role="group" aria-label="Only harvesters that gather">
-              <div class="row gap-sm nowrap" id="effect-buttons"></div>
-              <button type="button" id="btn-effect-mode" class="mini res-mode" hidden></button>
-            </div>
-          </div>
-        </div>
-        <div class="col">
-          <label class="field-lbl" for="sel-sort">Sort by</label>
+      <div class="row between wrap">
+        <span class="row wrap gap-sm"><span class="field-lbl">Results</span><span id="lbl-result-count" class="small bold muted">0 words found</span><button type="button" id="find-note" class="mini" title="Show all words again" hidden></button><button type="button" id="btn-qf-mode" class="mini res-mode" hidden></button></span>
+        <span class="row wrap gap-sm"><label class="field-lbl" for="sel-sort">Sort by</label>
           <select id="sel-sort" class="text-input select" title="Value sorts by word value, or by the selected stat chips">
             <option value="value">Value</option>
             <option value="alphabetical">Alphabetical</option>
             <option value="length">Length</option>
             <option value="dps">DPS</option>
           </select>
-        </div>
-        <div class="col">
-          <label class="field-lbl" for="sel-order">Order</label>
-          <select id="sel-order" class="text-input select">
+          <select id="sel-order" class="text-input select" aria-label="Order">
             <option value="desc">Descending</option>
             <option value="asc">Ascending</option>
           </select>
+          <select id="sel-class" class="text-input select sel-class" aria-label="Secret class" hidden></select>
+          <button type="button" id="btn-show" class="pill small-pill" title="Choose which details of words to show">SHOW / HIDE</button></span>
+      </div>
+      <div class="row wrap gap-sm view-bar" role="group" aria-label="Show">
+        <div class="row gap-sm" id="kind-buttons">
+          <button type="button" class="pill kind" data-kind="TOWER">TOWERS</button>
+          <span class="sub-group sub-mod"><button type="button" class="pill kind" data-kind="MOD">MODS</button><span id="op-buttons" class="row gap-sm" role="group" aria-label="Only mods that">
+            <button type="button" class="pill sub" data-op="add" title="Only mods that add a flat amount, such as +5 Damage. Pick a stat below to ask about that stat">+ ADD</button>
+            <button type="button" class="pill sub" data-op="mult" title="Only mods that multiply a stat, such as ×1.2 Damage. Pick a stat below to ask about that stat">× MULTIPLY</button></span></span>
+          <span class="sub-group sub-harv"><button type="button" class="pill kind" data-kind="HARVESTER">HARVESTERS</button><span class="row gap-sm" id="effect-buttons" role="group" aria-label="Only harvesters that gather"></span>
+            <button type="button" id="btn-effect-mode" class="mini res-mode" hidden></button></span>
         </div>
       </div>
       <div class="row wrap gap-sm">
@@ -279,7 +252,7 @@
       <details class="help-sec"><summary>Levels and quests</summary><dl>
         <dt>Level select</dt><dd>Search every level by word, difficulty, stats, word shape, quest, faction or map type, and by restrictions it must have or must not have. Selecting one hides the words it blocks, applies any changed base stats and fills in its quests.</dd>
         <dt>Show blocked</dt><dd>Lists the words the level blocks too, with a tag on each. Press it again to hide them. Limits on your tiles, such as one vowel per wave, only filter while no letters are entered.</dd>
-        <dt>Quests</dt><dd>Level select fills these in, or choose them yourself. <b>✓ DONE</b> adds the reward and, on a selected level, brings up the next minor quest. <b>Only show</b> keeps just the words for the quests you pick. With two or more, switch between <i>ANY</i> and <i>ALL</i>.</dd>
+        <dt>Quests</dt><dd>Level select fills these in, or choose them yourself. <b>✓ DONE</b> adds the reward and, on a selected level, brings up the next minor quest. <b>SHOW</b> keeps just the words for that quest. With two or more on, switch between <i>ANY</i> and <i>ALL</i> beside Results. Click a quest's name to change it or read its details.</dd>
         <dt>Mystery word</dt><dd>Type part of the definition the game shows, then click the matching word.</dd>
         <dt>Words made</dt><dd>Words from this level only. It never includes words from your game save.</dd>
         <dt>Buildings, mods</dt><dd>Click a mod, then a building, to put it there. Full buildings and placed mods stop showing up in semantic matches, and <b>Fully modded</b> and <b>3 of a kind</b> count themselves. Click a building to mark it as gone or give it a third slot.</dd>
@@ -293,6 +266,7 @@
         <dt>Exact amount</dt><dd>Exactly that many of each letter.</dd>
         <dt>Starts / Ends</dt><dd>The same wildcards work: Starts <code>S*T</code> is S with a T later, and Ends <code>?OO?</code> matches the last four letters.</dd>
         <dt>Length</dt><dd>A range, such as <i>6 to Any</i> or <i>4 to 5</i>.</dd>
+        <dt>+ Add, × Multiply</dt><dd>Beside MODS, above the results. Keeps mods that add a flat amount or that multiply. With a stat chip on, it asks about that stat.</dd>
         <dt>Resource</dt><dd>Beside HARVESTERS, above the results. Harvesters for the resources you pick. With two or more, switch between <i>ALL</i> and <i>ANY</i>.</dd>
         <dt>Use all tiles</dt><dd>Combinations of words that use every one of your letters.</dd>
       </dl></details>

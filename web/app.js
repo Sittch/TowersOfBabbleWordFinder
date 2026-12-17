@@ -1489,7 +1489,7 @@ function savePrefs() {
     kinds: [...state.kinds], sortMode: state.sortMode, descending: state.descending,
     groupByLength: state.groupByLength, includeTwo: state.includeTwo, useBlacklist: DB.useBlacklist,
     effectAny: state.effectAny,
-    questFilter: [...state.questFilter], questAll: state.questAll, questCollapsed: state.questCollapsed, advanced: $("advanced").open, skipLevelWarning: state.skipLevelWarning,
+    questFilter: [...state.questFilter], questAll: state.questAll, boardShut: state.boardShut, advanced: $("advanced").open, skipLevelWarning: state.skipLevelWarning,
   });
 }
 
@@ -1538,7 +1538,9 @@ const state = {
   sem: new Map(), // spellable word -> [[word made, pct]]
   classFilter: "",
   levelHidden: 0,
-  questCollapsed: prefs.questCollapsed ?? window.innerWidth <= 640, // keeps the letters in reach on phones
+  questOpen: -1, // the quest whose details are open
+  boardShut: prefs.boardShut === true, // buildings hidden
+  modOp: "", // "add" or "mult": only mods that change a stat that way
   skipLevelWarning: prefs.skipLevelWarning === true,
   questFilter: new Set(Array.isArray(prefs.questFilter) ? prefs.questFilter.filter((i) => [0, 1, 2].includes(i)) : prefs.questOnly ? [0, 1, 2] : []), // quest slots to filter by
   questAll: prefs.questAll === true, // with several picked: false = any of them, true = all of them
@@ -1637,12 +1639,14 @@ function runSearch(reset = true) {
   let base = DB.search({
     ...q, effect: forB || plan ? "" : q.effect, favoritesOnly: state.favoritesOnly, favorites: state.favorites,
     usedOnly: state.usedOnly, hideUsed: state.hideUsed, usedWords: state.usedWords,
-    kinds: forB ? new Set(["MOD"]) : plan ? new Set(["TOWER", "HARVESTER"]) : q.effect ? new Set(["HARVESTER"]) : state.kinds, includeTwo: state.includeTwo,
+    kinds: forB || (state.modOp && !plan) ? new Set(["MOD"]) : plan ? new Set(["TOWER", "HARVESTER"]) : q.effect ? new Set(["HARVESTER"]) : state.kinds, includeTwo: state.includeTwo,
   });
 
   base = applyLevelFilters(base, !hasRack);
   if (forB) base = findMods(base, forB);
   if (plan) base = base.filter((r) => r.word[0] === plan.ch);
+  const op = plan ? "" : state.modOp;
+  if (op) base = base.filter((r) => opStats(r, op));
 
   // Quests: count words per active quest; the "Only show" buttons keep words for the picked quests.
   state.baseWords = new Set(base.map((r) => r.word));
@@ -1667,7 +1671,7 @@ function runSearch(reset = true) {
 
   const counts = new Array(STAT_FILTERS.length).fill(0);
   for (const rec of base) {
-    let m = rec.positiveMask;
+    let m = op ? rec.positiveMask & opStats(rec, op) : rec.positiveMask;
     while (m) { const bit = m & -m; counts[31 - Math.clz32(bit)]++; m ^= bit; }
   }
   state.statCounts = counts;
@@ -1676,7 +1680,7 @@ function runSearch(reset = true) {
   let matches = base;
   if (selected.length) {
     const req = selected.reduce((m, k) => m | BIT[k], 0);
-    matches = base.filter((r) => (r.positiveMask & req) === req);
+    matches = base.filter((r) => (r.positiveMask & req) === req && (!op || opStats(r, op) & req));
     if (state.statFilters.has("class") && state.classFilter) matches = matches.filter((r) => r.classes.includes(state.classFilter));
   }
 
@@ -1709,6 +1713,13 @@ function runSearch(reset = true) {
   state.combos = [];
   state.combosTruncated = false;
   finishRender();
+}
+
+/** The stats a mod adds to (op "add") or multiplies ("mult"), as BIT flags. Amounts it grants, such as Slow, are added. */
+function opStats(r, op) {
+  let m = 0;
+  for (const [stat, o] of r.deltas) if ((o === "mult") === (op === "mult")) m |= BIT[stat === "harvest_reduce" ? "harvest_speed" : stat] || 0;
+  return m;
 }
 
 function finishRender() {
@@ -2178,7 +2189,11 @@ function setToggle(btn, on) {
 }
 
 function syncControls() {
-  document.querySelectorAll("#kind-buttons .kind").forEach((b) => setToggle(b, state.kinds.has(b.dataset.kind)));
+  const only = state.modOp ? "MOD" : state.effects.size ? "HARVESTER" : ""; // these filters fit one kind of word
+  document.querySelectorAll("#kind-buttons .kind").forEach((b) => {
+    setToggle(b, only ? b.dataset.kind === only : state.kinds.has(b.dataset.kind));
+  });
+  document.querySelectorAll("#op-buttons [data-op]").forEach((b) => setToggle(b, b.dataset.op === state.modOp));
   $("sel-sort").value = state.sortMode;
   document.querySelectorAll("#effect-buttons .res").forEach((b) => setToggle(b, state.effects.has(b.dataset.effect)));
   const em = $("btn-effect-mode");
@@ -2307,10 +2322,18 @@ function applyForm() {
   runSearch(true);
 }
 
+/** Turn off the resource and add/multiply filters. */
+function clearSubFilters() {
+  state.effects.clear();
+  state.modOp = "";
+  state.applied.effect = "";
+}
+
 /** Empty the letters and every search filter; keeps view choices such as sorting. */
 function clearSearch() {
   for (const id of ["inp-letters", "inp-contains", "inp-starts", "inp-ends"]) $(id).value = "";
   state.effects.clear();
+  state.modOp = "";
   state.form.inOrder = state.form.exact = false;
   state.statFilters.clear();
   state.classFilter = "";
@@ -2807,6 +2830,17 @@ function kindOptions(ids, cur) {
     <optgroup label="Board quests (tracked in game)">${brd.map(opt).join("")}</optgroup>`;
 }
 
+/** What a quest still needs you to fill in, or "". */
+function questAsks(i) {
+  const q = state.quests[i], def = QUEST_KINDS[q.kind];
+  if (!def) return "";
+  if (q.done) return i > 0 || !q.reward ? "pick the reward" : "";
+  if (def.pool && !q.letter) return "pick the letter";
+  if (q.kind === "SpecificWord" && !q.goal) return "pick the word";
+  return q.kind === "DefinitionWord" && !q.pick && !(q.defQuery || "").trim() ? "enter the definition" : "";
+}
+const openIfAsked = (i) => { state.questOpen = questAsks(i) ? i : -1; };
+
 function questSlotHtml(i) {
   const q = state.quests[i];
   const def = QUEST_KINDS[q.kind];
@@ -2843,16 +2877,21 @@ function questSlotHtml(i) {
     ? `<span class="q-complete">✓ COMPLETE</span><button type="button" class="mini undo-btn" data-q-action="undo" title="Mark this quest as not finished">UNDO</button>`
     : `<button type="button" class="mini done-btn" data-q-action="done" title="Mark this quest as finished and add its reward">✓ DONE</button>`) : "";
   if (done) extra.push(i === 0 ? rewardHtml(q) : minorRewardHtml());
-  else if (q.stat) extra.push(`<div class="tiny bold q-reward">Reward: ${escapeHtml(boostText(q.stat, minorReward(q.stat)))}</div>`);
   const alts = i === 0 && state.run.level && state.run.level.majors.some((m) => m[0] === q.kind) ? state.run.level.majors.filter((m) => m[0] !== q.kind) : [];
   if (alts.length && !done) extra.push(`<div class="tiny muted">Depends on how much the map holds. Not what you see in game?${alts.map((m) => ` <button type="button" class="linkish" data-q-alt="${m[0]}">Use ${escapeHtml(questLabel(m))}</button>`).join("")}</div>`);
-  return `<div class="qslot qs-${i}${def ? "" : " empty"}${done ? " done" : ""}" data-slot="${i}">
-    <div class="qslot-head"><span class="qtag qt-${i}">${SLOT_NAMES[i]}</span><span class="q-count small bold muted" id="q-count-${i}"></span>${doneBtn}</div>
-    <select class="text-input select" data-q="kind" aria-label="${SLOT_NAMES[i]}">${kindOptions(ids, q.kind)}</select>
-    ${def && questTitle(def, q) !== def.label ? `<div class="q-title">${escapeHtml(questTitle(def, q))}</div>` : ""}
+  const select = `<select class="text-input select" data-q="kind" aria-label="${SLOT_NAMES[i]}">${kindOptions(ids, q.kind)}</select>`;
+  const guide = `<button type="button" class="q-help" data-q-guide title="All quests and their targets" aria-label="All quests and their targets">?</button>`;
+  if (!def) return `<div class="qslot qs-${i} empty" data-slot="${i}"><span class="qflag qt-${i}">${SLOT_TAGS[i]}</span>${select}${i ? "" : guide}</div>`;
+  const open = state.questOpen === i, ask = questAsks(i);
+  const reward = !done && q.stat ? `<span class="q-reward">+${minorReward(q.stat)} ${q.stat === "health" ? "HP" : escapeHtml(prettyName(q.stat))}</span>` : "";
+  return `<div class="qslot qs-${i}${done ? " done" : ""}${open ? " open" : ""}" data-slot="${i}">
+    <button type="button" class="q-name" data-q-open aria-expanded="${open}" title="${open ? "Close the details" : "Details, or pick another quest"}"><span class="qflag qt-${i}">${SLOT_TAGS[i]}</span><b>${escapeHtml(questTitle(def, q))}</b>${ask && !open ? `<span class="q-ask">${ask}</span>` : ""}<span class="q-caret" aria-hidden="true">${open ? "▴" : "▾"}</span></button>
+    <div class="q-line">${reward}<span class="q-count small bold muted" id="q-count-${i}"></span>${doneBtn}</div>
+  </div>${open ? `<div class="q-details qs-${i}" data-slot="${i}">
+    <div class="row nowrap gap-sm">${select}${guide}</div>
     ${extra.join("")}
-    ${def ? `<div class="tiny muted">${escapeHtml(def.desc)}${BOARD_QUESTS[q.kind] ? " Counted from your buildings below." : def.board ? " Not decided by words, so no words are flagged." : ""}</div>` : ""}
-  </div>`;
+    <div class="small muted">${escapeHtml(def.desc)}${BOARD_QUESTS[q.kind] ? " Counted from your buildings below." : def.board ? " Not decided by words, so no words are flagged." : ""}</div>
+  </div>` : ""}`;
 }
 
 function minorRewardHtml() {
@@ -2924,47 +2963,22 @@ function renderQuestGuide() {
   }
 }
 
-function renderQuestSummary() {
-  const el = $("quest-summary");
-  const parts = state.quests.map((q, i) => {
-    const def = QUEST_KINDS[q.kind];
-    if (!def) return "";
-    return `<span class="qsum"><span class="qflag qt-${i}">${SLOT_TAGS[i]}</span> ${escapeHtml(questTitle(def, q))}${i === 0 && q.done ? " ✓" : ""}</span>`;
-  }).filter(Boolean);
-  el.hidden = !state.questCollapsed || !parts.length;
-  el.innerHTML = parts.join("");
-}
-
 function renderQuests() {
   const el = $("quest-slots");
   el.className = "quest-slots n3";
   el.innerHTML = [0, 1, 2].map(questSlotHtml).join("");
-  el.hidden = state.questCollapsed;
-  const cb = $("btn-quest-collapse");
-  cb.textContent = state.questCollapsed ? "▸" : "▾";
-  cb.setAttribute("aria-expanded", String(!state.questCollapsed));
-  cb.title = state.questCollapsed ? "Show quests" : "Hide quests";
-  renderQuestSummary();
   renderQuestNext();
   renderLevelPanel();
   state.quests.forEach((q, i) => { if (q.kind === "DefinitionWord") updateMysteryHits(i, false); });
   renderQuestCounts();
 }
 
-/** The "Only show" buttons: one per quest whose words can be flagged. */
+/** With words of several quests picked: any of them, or all of them. */
 function renderQuestFilter() {
-  const active = new Map(activeWordQuests().map(([i, q, def]) => [i, questTitle(def, q)]));
-  for (const b of document.querySelectorAll("#quest-filter [data-qf]")) {
-    const i = +b.dataset.qf, title = active.get(i);
-    b.disabled = !title;
-    b.title = title ? `Only show words for: ${title}` : "No word quest is set here";
-    setToggle(b, !!title && state.questFilter.has(i));
-  }
-  const mode = $("btn-qf-mode");
+  const active = new Set(activeWordQuests().map(([i]) => i)), mode = $("btn-qf-mode");
   mode.hidden = [...state.questFilter].filter((i) => active.has(i)).length < 2;
-  mode.textContent = state.questAll ? "ALL" : "ANY";
+  mode.textContent = state.questAll ? "ALL PICKED QUESTS" : "ANY PICKED QUEST";
   mode.title = state.questAll ? "Words that count for every picked quest. Click for any of them." : "Words that count for any picked quest. Click for words that count for all of them.";
-  $("quest-filter").hidden = !active.size;
 }
 
 function renderQuestCounts() {
@@ -2974,12 +2988,9 @@ function renderQuestCounts() {
     if (!el) return;
     const def = QUEST_KINDS[q.kind];
     const n = state.questCounts[i];
-    el.innerHTML = def && !def.board && n !== null ? `${fmtInt(n)}<span class="w"> ${n === 1 ? "word" : "words"}</span>` : "";
-    if (def && BOARD_QUESTS[q.kind] && state.run.made.length) {
-      const have = BOARD_QUESTS[q.kind](), need = q.target || def.target;
-      el.innerHTML = `<span class="${have >= need ? "pos" : ""}">${have} / ${need}</span>${def.board || n === null ? "" : `<span class="w"> · ${fmtInt(n)} ${n === 1 ? "word" : "words"}</span>`}`;
-    }
-    el.title = el.textContent;
+    const board = def && BOARD_QUESTS[q.kind] && state.run.made.length ? BOARD_QUESTS[q.kind]() : null, need = def && (q.target || def.target), on = state.questFilter.has(i);
+    el.innerHTML = (board === null ? "" : `<span class="${board >= need ? "pos" : ""}">${board} / ${need}</span>`)
+      + (def && !def.board && n !== null && !q.done ? `<button type="button" class="pill toggle qf qf-${i}${on ? " on" : ""}" data-qf="${i}" aria-pressed="${on}" title="${on ? "Show all words again" : "Only show the words for this quest"}"${n || on ? "" : " disabled"}>SHOW ${fmtInt(n)}</button>` : "");
   });
 }
 
@@ -3036,6 +3047,7 @@ function bindQuestEvents() {
     if (field === "kind") {
       state.quests[i] = questFromLevel(e.target.value);
       state.mysteryHits[i] = null;
+      openIfAsked(i);
     } else if (field !== "defQuery") {
       q[field] = e.target.value;
       if (field === "defLen") q.pick = "";
@@ -3060,6 +3072,21 @@ function bindQuestEvents() {
     const slotEl = e.target.closest("[data-slot]");
     if (!slotEl) return;
     const i = +slotEl.dataset.slot;
+    if (e.target.closest("[data-q-guide]")) { renderQuestGuide(); $("dlg-quests").showModal(); return; }
+    if (e.target.closest("[data-q-open]")) {
+      state.questOpen = state.questOpen === i ? -1 : i;
+      renderQuests();
+      const name = root.querySelector(`[data-slot="${i}"] [data-q-open]`);
+      if (name) name.focus({ preventScroll: true });
+      return;
+    }
+    const flag = e.target.closest("[data-qf]");
+    if (flag) {
+      if (state.questFilter.has(i)) state.questFilter.delete(i); else state.questFilter.add(i);
+      savePrefs();
+      runSearch(true);
+      return;
+    }
     const pick = e.target.closest("[data-q-pick]");
     if (pick) {
       const q = state.quests[i];
@@ -3109,6 +3136,7 @@ function bindQuestEvents() {
       }
       default: return;
     }
+    openIfAsked(i);
     saveQuests();
     bonusesChanged();
   });
@@ -3117,26 +3145,9 @@ function bindQuestEvents() {
     const b = GLOBAL_BUFF_BY_KEY[e.target.value];
     if (b) $("boost-val").value = b[2];
   });
-  $("btn-quest-next").addEventListener("click", () => { questPeek = !questPeek; renderQuestNext(); });
-  $("btn-quest-collapse").addEventListener("click", () => {
-    state.questCollapsed = !state.questCollapsed;
-    savePrefs();
-    renderQuests();
-  });
-  $("quest-filter").addEventListener("click", (e) => {
-    const b = e.target.closest("button");
-    if (!b) return;
-    if (b.id === "btn-qf-mode") state.questAll = !state.questAll;
-    else {
-      const i = +b.dataset.qf;
-      if (state.questFilter.has(i)) state.questFilter.delete(i); else state.questFilter.add(i);
-    }
-    savePrefs();
-    runSearch(true);
-  });
+  $("btn-qf-mode").addEventListener("click", () => { state.questAll = !state.questAll; savePrefs(); runSearch(true); });
   $("btn-quest-reset").addEventListener("click", () => startLevel(null));
   $("chk-nl-warn").addEventListener("change", (e) => { state.skipLevelWarning = !e.target.checked; savePrefs(); });
-  $("btn-quests").addEventListener("click", () => { renderQuestGuide(); $("dlg-quests").showModal(); });
 }
 
 // ---------------------------------------------------------------------------
@@ -3167,7 +3178,8 @@ function bindEvents() {
     const b = e.target.closest("[data-effect]");
     if (!b) return;
     const v = b.dataset.effect;
-    if (state.effects.has(v)) state.effects.delete(v); else state.effects.add(v);
+    if (state.effects.has(v)) state.effects.delete(v); else { state.effects.add(v); state.kinds.add("HARVESTER"); state.modOp = ""; }
+    savePrefs();
     syncControls();
     state.applied.effect = formSnapshot().effect;
     state.applied.effectAny = state.effectAny;
@@ -3181,8 +3193,21 @@ function bindEvents() {
     const b = e.target.closest("[data-kind]");
     if (!b) return;
     const k = b.dataset.kind;
-    if (state.kinds.has(k)) state.kinds.delete(k); else state.kinds.add(k);
-    syncControls(); savePrefs(); runSearch(true);
+    const only = state.modOp ? "MOD" : state.effects.size ? "HARVESTER" : "";
+    if (only === k) state.kinds.delete(k); // turning the kind off turns off the filters under it
+    else if (only || !state.kinds.has(k)) state.kinds.add(k);
+    else state.kinds.delete(k);
+    if (only) clearSubFilters();
+    syncControls(); savePrefs(); updatePending(); runSearch(true);
+  });
+  $("op-buttons").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-op]");
+    if (!b) return;
+    const op = state.modOp === b.dataset.op ? "" : b.dataset.op;
+    clearSubFilters();
+    state.modOp = op;
+    if (op) state.kinds.add("MOD");
+    syncControls(); savePrefs(); updatePending(); runSearch(true);
   });
   $("sel-sort").addEventListener("change", (e) => {
     state.sortMode = SORT_MODES.includes(e.target.value) ? e.target.value : "value";

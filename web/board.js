@@ -103,7 +103,14 @@ function renderBoard() {
   if (!pick || pick.gone) boardPick = 0;
   const cur = boardItem(boardPick), curMod = cur && isModWord(cur.w) ? cur : null, curB = cur && !curMod ? cur : null;
   const builds = boardBuildings(), loose = looseMods(), gone = made.filter((m) => m.gone && !(m.on && isModWord(m.w)));
-  el.hidden = !made.length;
+  if (spell) state.boardShut = false;
+  el.hidden = !made.length || state.boardShut;
+  const fold = $("btn-board");
+  fold.hidden = !made.length;
+  fold.textContent = state.boardShut ? `▸ ${builds.length + loose.length}` : "▾";
+  fold.title = state.boardShut ? "Show your buildings" : "Hide your buildings";
+  fold.setAttribute("aria-label", fold.title);
+  fold.setAttribute("aria-expanded", String(!state.boardShut));
   const cross = state.run.meta.find((m) => m.id === metaPick), free = spell ? new Set(metaFree()) : null;
 
   const pct = (n) => (n ? `<span class="b-pct">⚭ +${n}%</span>` : "");
@@ -211,6 +218,7 @@ function boardAction(act) {
   madeWordsChanged();
 }
 function bindBoard() {
+  $("btn-board").addEventListener("click", () => { state.boardShut = !state.boardShut; if (state.boardShut) { spell = null; boardPick = metaPick = 0; } savePrefs(); renderBoard(); });
   bindMeta();
   let sure = 0;
   const clear = $("btn-made-clear"), calm = () => { clearTimeout(sure); sure = 0; clear.textContent = "CLEAR"; };

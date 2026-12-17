@@ -828,11 +828,8 @@ function nextMinor(cursor, active) {
 let questPeek = false;
 /** What comes after the two active quests, if they are finished in order: the rest of this round, at least 3. */
 function renderQuestNext() {
-  const L = state.run.level, btn = $("btn-quest-next"), box = $("quest-next"), can = !!L && L.minors.length > 0 && !state.questCollapsed;
-  btn.hidden = !can;
-  if (!can) questPeek = false;
-  btn.setAttribute("aria-expanded", String(questPeek));
-  btn.textContent = questPeek ? "HIDE NEXT" : "PEEK NEXT";
+  const L = state.run.level, box = $("quest-next");
+  if (!L || !L.minors.length) questPeek = false;
   box.hidden = !questPeek;
   if (!questPeek) { box.innerHTML = ""; return; }
   let { cursor } = state.run, active = state.quests[2].kind;
@@ -868,6 +865,7 @@ function claimMinor(slot, stat) {
   run.cursor = cursor;
   state.quests[2] = next;
   state.mysteryHits[2] = null;
+  state.questOpen = -1;
   if (next.kind) msg += `. Next: ${questTitle(QUEST_KINDS[next.kind], next)}`;
   saveQuests();
   toast(msg, "ok");
@@ -887,17 +885,17 @@ function bonusesChanged() {
 // Level panel: level bar, active bonuses, words made (redrawn with every search)
 // ---------------------------------------------------------------------------
 function renderLevelPanel() {
-  const run = state.run, L = run.level, bar = $("level-bar"), shut = state.questCollapsed;
+  const run = state.run, L = run.level, bar = $("level-bar");
   bar.hidden = !L;
   $("level-top").classList.toggle("has-level", !!L);
   $("lbl-level-btn").textContent = L ? "CHANGE LEVEL" : "LEVEL SELECT";
   $("lbl-level-sub").hidden = !!L;
   if (L) {
     const starter = levelRules().starter.length > 0, gone = exhaustedLetters();
-    bar.innerHTML = `<div class="row wrap between"><div class="row wrap gap-sm"><span class="level-name">${L.word.toUpperCase()}</span><span class="small">${levelMetaHtml(L)}</span></div>
-      <div class="row wrap gap-sm">${starter ? `<button type="button" class="pill toggle small-pill${run.starterOnly ? " on" : ""}" data-level="starter" aria-pressed="${run.starterOnly}" title="Only list buildings you may bring into this level">STARTING BUILDINGS</button>` : ""}
-        <button type="button" class="pill small-pill" data-level="filter" title="${run.levelFilter ? "Show words this level's restrictions don't allow, tagged BLOCKED" : "Hide words this level's restrictions don't allow"}">${run.levelFilter ? `SHOW BLOCKED${state.levelHidden ? ` (${fmtInt(state.levelHidden)})` : ""}` : "HIDE BLOCKED"}</button></div></div>
-      ${shut ? "" : `<div class="row wrap gap-sm">${restrictionChips(L.descs)}${gone ? `<span class="restr word">Used up: ${gone.toUpperCase().split("").join(" ")}</span>` : ""}</div>`}`;
+    bar.innerHTML = `<span class="level-name">${L.word.toUpperCase()}</span><span class="small">${levelMetaHtml(L)}</span>
+      ${restrictionChips(L.descs)}${gone ? `<span class="restr word">Used up: ${gone.toUpperCase().split("").join(" ")}</span>` : ""}
+      ${starter ? `<button type="button" class="pill toggle small-pill${run.starterOnly ? " on" : ""}" data-level="starter" aria-pressed="${run.starterOnly}" title="Only list buildings you may bring into this level">STARTING BUILDINGS</button>` : ""}
+        <button type="button" class="pill small-pill" data-level="filter" title="${run.levelFilter ? "Show words this level's restrictions don't allow, tagged BLOCKED" : "Hide words this level's restrictions don't allow"}">${run.levelFilter ? `SHOW BLOCKED${state.levelHidden ? ` (${fmtInt(state.levelHidden)})` : ""}` : "HIDE BLOCKED"}</button>${L.minors.length ? `<button type="button" class="pill toggle small-pill${questPeek ? " on" : ""}" data-level="next" aria-expanded="${questPeek}" aria-controls="quest-next" title="Spoiler: the minor quests coming up on this level">NEXT QUESTS</button>` : ""}`;
   }
   const chips = state.boosts.map((b, i) =>
     `<span class="boost-chip" title="Quest reward for ${SCOPE_TEXT[GLOBAL_BUFF_BY_KEY[b.key][3]]}">${escapeHtml(boostText(b.key, b.value))}<button type="button" data-boost-remove="${i}" aria-label="Remove ${escapeHtml(boostText(b.key, b.value))}">✕</button></span>`);
@@ -1006,6 +1004,7 @@ function bindExtras() {
   $("level-bar").addEventListener("click", (e) => {
     const b = e.target.closest("[data-level]");
     if (!b) return;
+    if (b.dataset.level === "next") { questPeek = !questPeek; renderQuestNext(); return renderLevelPanel(); }
     const key = b.dataset.level === "filter" ? "levelFilter" : "starterOnly";
     state.run[key] = !state.run[key];
     saveRun();

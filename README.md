@@ -7,7 +7,7 @@
 A word finder for [Towers of Babble](https://store.steampowered.com/app/4984400/Towers_of_Babble/) that runs in your browser, with nothing to install. Enter your letters to see every word you can make with the game's own dictionary, along with each word's tower, harvester or modifier stats.
 
 - Search by available letters, starting and ending letters, and letters the word contains, with `?` and `*` wildcards
-- Filter by length, stats, effects and resources, and sort by any stat, length or DPS
+- Filter by length, stats, effects, resources and whether a mod adds or multiplies, and sort by any stat, length or DPS
 - Use All Tiles: find combinations of words that use every one of your letters
 - Level Select: search every level by word, difficulty, restriction, quest, faction or map type, and apply its word restrictions and quests
 - Letter and harvest upgrades, relics, quest rewards and (optionally) talents, included in every word's stats
