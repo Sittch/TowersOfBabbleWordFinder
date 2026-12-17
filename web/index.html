@@ -16,12 +16,12 @@
     <header class="header">
       <div>
         <h1><span class="brand">TOWERS OF BABBLE</span> <span class="brand-sub">WORD FINDER</span></h1>
-        <p class="muted small">Enter your available letters, then press <b>Find words</b>. Web app created by <a href="https://github.com/Sittch/TowersOfBabbleWordFinder" target="_blank" rel="noopener">Sittch</a>. Original tool created by <a href="https://github.com/Mootzfeldt/TowersOfBabbleWordFinder" target="_blank" rel="noopener">Levi</a> (version 4).</p>
+        <p class="muted small">Web app created by <a href="https://github.com/Sittch/TowersOfBabbleWordFinder" target="_blank" rel="noopener">Sittch</a>. Original tool created by <a href="https://github.com/Mootzfeldt/TowersOfBabbleWordFinder" target="_blank" rel="noopener">Levi</a>.</p>
       </div>
       <div class="header-right">
-        <button id="btn-help" class="icon-btn" title="How to use" aria-label="How to use">?</button>
-        <button id="btn-settings" class="icon-btn" title="Options and data files" aria-label="Options and data files">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94a7.07 7.07 0 0 0 .05-.94 7.07 7.07 0 0 0-.05-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54A.48.48 0 0 0 13.92 2h-3.84a.48.48 0 0 0-.48.41l-.36 2.54a7.03 7.03 0 0 0-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.72 8.47a.48.48 0 0 0 .12.61l2.03 1.58a7.4 7.4 0 0 0 0 1.88l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.3.59.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54c.05.24.25.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54a7.03 7.03 0 0 0 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>
+        <button id="btn-help" class="head-btn" title="How to use" aria-label="How to use"><b class="head-q" aria-hidden="true">?</b><span>How to use</span></button>
+        <button id="btn-settings" class="head-btn" title="Settings and data files" aria-label="Settings">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94a7.07 7.07 0 0 0 .05-.94 7.07 7.07 0 0 0-.05-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54A.48.48 0 0 0 13.92 2h-3.84a.48.48 0 0 0-.48.41l-.36 2.54a7.03 7.03 0 0 0-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.72 8.47a.48.48 0 0 0 .12.61l2.03 1.58a7.4 7.4 0 0 0 0 1.88l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.3.59.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54c.05.24.25.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54a7.03 7.03 0 0 0 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg><span>Settings</span>
         </button>
       </div>
     </header>
@@ -33,6 +33,38 @@
         <div class="muted small" id="loading-detail">About 2 MB, only downloaded once.</div>
       </div>
     </div>
+
+    <section class="panel quest-panel" id="quest-panel" hidden>
+      <div id="level-top" class="level-top">
+        <div id="level-bar" class="level-bar" hidden></div>
+        <button type="button" id="btn-level" class="level-btn" title="Find a level and apply its restrictions and quests"><span id="lbl-level-btn">LEVEL SELECT</span><small id="lbl-level-sub">Pick the level you're playing to apply its restrictions and quests</small></button>
+        <button type="button" id="btn-quest-reset" class="pill big" title="Clear your letters, words made, quests and upgrades for a new level">NEW LEVEL</button>
+      </div>
+      <div class="row between wrap">
+        <div class="row gap-sm">
+          <button type="button" id="btn-quest-collapse" class="q-collapse" aria-controls="quest-slots" aria-expanded="true" title="Hide quests">▾</button>
+          <span class="field-lbl">Quests</span>
+          <button type="button" id="btn-quests" class="q-help" title="All quests and their targets" aria-label="All quests and their targets">?</button>
+        </div>
+        <div id="quest-filter" class="row gap-sm wrap" role="group" aria-label="Only show words for these quests" hidden>
+          <span class="field-lbl">Only show</span>
+          <button type="button" class="pill toggle small-pill qf qf-0" data-qf="0">MAJOR</button>
+          <button type="button" class="pill toggle small-pill qf qf-1" data-qf="1">MINOR 1</button>
+          <button type="button" class="pill toggle small-pill qf qf-2" data-qf="2">MINOR 2</button>
+          <button type="button" id="btn-qf-mode" class="mini res-mode" hidden>ANY</button>
+        </div>
+      </div>
+      <div id="quest-summary" class="quest-summary" hidden></div>
+      <div id="quest-boosts" class="quest-boosts" hidden></div>
+      <div id="quest-slots" class="quest-slots"></div>
+      <div id="made-row" class="made-row">
+        <span class="lbl-row"><span class="field-lbl">Words made</span><button type="button" class="tip-btn" data-tip="Words you have made on this level only, not words from your game save. USE adds to it, or type them here.&#10;&#10;Click a mod, then a building, to put the mod on it, as you did in the game.&#10;&#10;Words below that get a semantic bonus are tagged ⚭: mods that suit a building with a free slot, and buildings that suit a mod you haven't placed.&#10;&#10;Some level restrictions (different first letters, unique lengths, used-up letters) also depend on this list." aria-label="Words made: what this is for">?</button></span>
+        <form id="made-form" class="row nowrap gap-sm" autocomplete="off"><input id="inp-made" class="text-input upper" placeholder="Add words…" spellcheck="false" aria-label="Add words made on this level"><button type="submit" class="mini">ADD</button></form>
+        <button type="button" id="btn-sem-only" class="pill toggle small-pill" title="Only list words with a semantic bonus with an unplaced mod or a building that has a free slot" hidden>SEMANTIC MATCHES ONLY</button>
+        <button type="button" id="btn-made-clear" class="mini ghost" hidden>CLEAR</button>
+      </div>
+      <div id="board" class="board" hidden></div>
+    </section>
 
     <section class="panel controls" id="controls" hidden>
       <form id="search-form" autocomplete="off">
@@ -76,7 +108,7 @@
             </select>
           </div>
           </div>
-          <button type="button" id="btn-upgrades" class="pill pill-blue-dark big" title="Configure upgraded letters and tiers">UPGRADES</button>
+          <button type="button" id="btn-upgrades" class="pill pill-blue-dark big" title="Letter upgrades, harvest, relics, quest rewards and talents">UPGRADES</button>
         </div>
 
         <div class="row wrap between">
@@ -84,7 +116,7 @@
             <button type="button" id="btn-group" class="pill toggle">GROUP BY LENGTH</button>
             <button type="button" id="btn-collapse" class="pill" hidden>COLLAPSE GROUPS</button>
             <button type="button" id="btn-two" class="pill toggle" title="Include 2-letter words in results">2-LETTER WORDS</button>
-            <button type="button" id="btn-clever" class="pill toggle clever" title="Show sets of words that use every available letter exactly">CLEVER MODE</button>
+            <button type="button" id="btn-clever" class="pill toggle clever" title="Show sets of words that use every available letter exactly">USE ALL TILES</button>
           </div>
           <div class="row wrap gap-sm">
             <button type="button" id="btn-hide-used" class="pill toggle" title="Filter out words you have used before" hidden>HIDE USED</button>
@@ -135,27 +167,11 @@
       </form>
     </section>
 
-    <section class="panel quest-panel" id="quest-panel" hidden>
-      <div class="row between wrap">
-        <div class="row gap-sm">
-          <button type="button" id="btn-quest-collapse" class="q-collapse" aria-controls="quest-slots" aria-expanded="true" title="Hide quests">▾</button>
-          <span class="field-lbl">Active quests</span>
-          <button type="button" id="btn-quests" class="q-help" title="All quests and their targets" aria-label="All quests and their targets">?</button>
-        </div>
-        <div class="row gap-sm wrap">
-          <button type="button" id="btn-quest-only" class="pill toggle" title="Only list words that count toward an active quest">QUEST WORDS ONLY</button>
-          <button type="button" id="btn-quest-reset" class="pill" title="Clear all three quests and bring back the major quest">NEW LEVEL</button>
-        </div>
-      </div>
-      <div id="quest-summary" class="quest-summary" hidden></div>
-      <div id="quest-boosts" class="quest-boosts" hidden></div>
-      <div id="quest-slots" class="quest-slots"></div>
-    </section>
-
     <section class="panel results-panel" id="results-panel" hidden>
       <div class="row between">
-        <span class="field-lbl">Results</span>
-        <span id="lbl-result-count" class="small bold muted">0 words found</span>
+        <span class="row gap-sm"><span class="field-lbl">Results</span><span id="lbl-result-count" class="small bold muted">0 words found</span></span>
+        <span class="row gap-sm"><select id="sel-class" class="text-input select sel-class" aria-label="Secret class" hidden></select>
+          <button type="button" id="btn-show" class="pill small-pill" title="Choose which details of words to show">SHOW / HIDE</button></span>
       </div>
       <div id="stat-filters" class="stat-filters" aria-label="Filter by boosted stat"></div>
       <hr>
@@ -164,19 +180,19 @@
 
     <footer class="footer muted small">
       Word data extracted from the game files of Towers of Babble by Everybody House Games. Fan-made tool, not affiliated with the developers.
-      Favorites, used words, letter upgrades and quests are saved in this browser.
+      Favorites, used words, upgrades, levels and quests are saved in this browser.
     </footer>
   </div>
 
   <dialog id="dlg-settings" class="dialog">
     <form method="dialog" class="dialog-inner">
       <div class="row between">
-        <h2>Options &amp; data</h2>
+        <h2>Settings &amp; data</h2>
         <button class="icon-btn" value="close" aria-label="Close">✕</button>
       </div>
 
       <h3>Your data</h3>
-      <p class="small muted">Favorites and used words (marked when you press USE) are stored in this browser. Export them to back them up or move them to another device. The import also accepts the <code>user_data.json</code> file from the desktop app.</p>
+      <p class="small muted">Favorites and used words are stored in this browser. <b>USE</b> marks a word with a green check; click the check to remove it. Export them to back them up or move them to another device. The import also accepts the <code>user_data.json</code> file from the desktop app.</p>
       <p class="small muted"><b>Import game save</b> replaces your used words with every word you have made in the game. Select <code>known_words.txt</code> and/or <code>save.json</code> (you can pick both at once) from your save folder. On Windows that is <code>%USERPROFILE%\AppData\LocalLow\EHG\TowersOfBabble</code>.</p>
       <div class="row wrap gap-sm">
         <span class="badge" id="fav-total">0 favorites</span>
@@ -197,6 +213,9 @@
         <button type="button" class="pill pill-blue" id="btn-dict-save">SAVE</button>
         <button type="button" class="pill" id="btn-dict-default">DEFAULT</button>
       </div>
+
+      <h3>Warnings</h3>
+      <label class="check"><input type="checkbox" id="chk-nl-warn"> Warn me before a new level clears my current one</label>
 
       <h3>Word filter</h3>
       <label class="check"><input type="checkbox" id="chk-blacklist" checked> Hide words the game has blacklisted (uses <code>blacklist.txt</code>)</label>
@@ -234,49 +253,179 @@
     </form>
   </dialog>
 
-  <dialog id="dlg-help" class="dialog">
+  <dialog id="dlg-help" class="dialog dialog-wide">
     <form method="dialog" class="dialog-inner">
       <div class="row between">
         <h2>How to use</h2>
         <button class="icon-btn" value="close" aria-label="Close">✕</button>
       </div>
-      <ul class="help">
-        <li><b>Available letters</b>: type the letters you have and press Enter. Use <code>?</code> or <code>*</code> for a blank/wildcard. Leave empty to browse every word.</li>
-        <li><b>Show</b>: pick which unit types to list: towers, harvesters and mods.</li>
-        <li><b>Sort by</b>: value, alphabetical, length or DPS. Value is the in-game word value (Scrabble points + 1.5 × length), or the chosen stat chips. DPS is an estimate based on Damage, Attack Speed and Crit, not an in-game stat.</li>
-        <li><b>Stat chips</b> above the results filter to words that boost that stat, and sort by it. Pick several to rank by a combined score. DPS is an estimate, not an in-game stat.</li>
-        <li><b>Upgrades</b>: set the letter upgrades you have unlocked (Silver, Gold, Diamond). Every word's stats then include them, and upgraded letters are highlighted.</li>
-        <li><b>Contains / Starts / Ends / Length / Resource</b> narrow the list further. In Contains, <code>?</code> is one more letter and <code>*</code> any number more: <code>Q??A</code> finds 4-letter words with a Q and an A. <i>In order</i> means the letters must appear in that order, and the wildcards then mark the gaps: <code>Q??A</code> is Q, exactly two letters, then A, and <code>A*B*C</code> is A, then B, then C with anything between. The <b>?</b> next to each field explains this too; <i>Exact amount</i> means exactly that many of each letter. In <i>Starts</i> and <i>Ends</i>, <code>*</code> matches any run of letters (or none) and <code>?</code> exactly one letter: Starts <code>S*T</code> finds words that start with S and have a T later; Ends <code>?OO?</code> finds words whose last four letters are a letter, OO, a letter. Resource shows harvesters for the selected resources. With two or more picked, the <i>ALL / ANY</i> switch chooses between harvesters that gather all of them (default) or any of them.</li>
-        <li><b>Length</b> takes a range: e.g. <i>6 to Any</i> for 6+ letters, or <i>4 to 5</i>.</li>
-        <li><b>Active quests</b>: set your level's major quest and two minor quests. Words that count toward a quest get a <b>MAJOR</b>, <b>Q1</b> or <b>Q2</b> tag. <b>Quest words only</b> hides the rest and lists words that count for more quests first. <b>✓ Done</b> marks the major quest finished and asks which reward you took: a global upgrade is listed under the quest header and shown (★) on every tower or harvester it applies to. <b>New level</b> clears the three quests but keeps your upgrades. ▾ collapses the panel. The <b>?</b> lists every quest and its target.</li>
-        <li><b>Mystery word</b>: type or paste part of the definition the game shows to find the exact word, then click it to lock it in.</li>
-        <li><b>Clever mode</b> lists combinations of words that use <i>every</i> available letter. Click a combination to see each word.</li>
-        <li>Click a word to see all its stats, its difficulty and its <b>semantic bonuses</b> (the mods or towers it pairs with for a bonus). <b>USE</b> copies the word, removes its letters from your available letters and marks it as used; <b>HIDE USED</b> and <b>✓ USED</b> then filter by that. <b>DEFINITION</b> looks the word up. ♡ saves it as a favorite.</li>
-      </ul>
+      <ol class="help-steps">
+        <li><b>Pick your level</b><span>Press <b>LEVEL SELECT</b> to apply its restrictions and quests. You can skip this.</span></li>
+        <li><b>Enter your letters</b><span>Use <code>?</code> for a blank. Leave it empty to browse every word.</span></li>
+        <li><b>Find words</b><span>Click a word for all its stats and semantic bonuses.</span></li>
+        <li><b>Press USE</b><span>Copies the word, removes its letters and adds it to <b>Words made</b>.</span></li>
+      </ol>
+
+      <h3>What the tags mean</h3>
+      <dl class="help-tags">
+        <dt><span class="qflag qt-0">MAJOR</span> <span class="qflag qt-1">Q1</span> <span class="qflag qt-2">Q2</span></dt><dd>Counts toward that quest</dd>
+        <dt><span class="cflag">◆ Thorns</span></dt><dd>Has this secret class as soon as you place it</dd>
+        <dt><span class="cflag gained">▲ Thorns</span></dt><dd>Only has the class thanks to your upgrades</dd>
+        <dt><span class="sflag">⚭ CASTLE +50%</span></dt><dd>Semantic bonus with a mod you haven't placed, or a building with a free mod slot</dd>
+        <dt><span class="nflag">✕ BLOCKED</span></dt><dd>Not allowed by the level's restrictions</dd>
+        <dt><span class="used-mark">✓</span></dt><dd>You've used this word before, on any level. Click the check to remove it</dd>
+      </dl>
+
+      <h3>More detail</h3>
+      <details class="help-sec"><summary>Levels and quests</summary><dl>
+        <dt>Level select</dt><dd>Search every level by word, difficulty, stats, word shape, quest, faction or map type, and by restrictions it must have or must not have. Selecting one hides the words it blocks, applies any changed base stats and fills in its quests.</dd>
+        <dt>Show blocked</dt><dd>Lists the words the level blocks too, with a tag on each. Press it again to hide them. Limits on your tiles, such as one vowel per wave, only filter while no letters are entered.</dd>
+        <dt>Quests</dt><dd>Level select fills these in, or choose them yourself. <b>✓ DONE</b> adds the reward and, on a selected level, brings up the next minor quest. <b>Only show</b> keeps just the words for the quests you pick. With two or more, switch between <i>ANY</i> and <i>ALL</i>.</dd>
+        <dt>Mystery word</dt><dd>Type part of the definition the game shows, then click the matching word.</dd>
+        <dt>Words made</dt><dd>Words from this level only. It never includes words from your game save.</dd>
+        <dt>Buildings, mods</dt><dd>Click a mod, then a building, to put it there. Full buildings and placed mods stop showing up in semantic matches, and <b>Fully modded</b> and <b>3 of a kind</b> count themselves. Click a building to mark it as gone or give it a third slot.</dd>
+        <dt>New level</dt><dd>Clears your letters, filters, words made, quests and upgrades. Talents, favorites and used-word checks stay.</dd>
+      </dl></details>
+      <details class="help-sec"><summary>Searching and filters</summary><dl>
+        <dt>Contains</dt><dd>Letters the word must include. <code>?</code> is one more letter and <code>*</code> is any number: <code>Q??A</code> finds 4-letter words with a Q and an A.</dd>
+        <dt>In order</dt><dd>The letters must appear in that order: <code>A*B*C</code> is A, then B, then C, with anything between.</dd>
+        <dt>Exact amount</dt><dd>Exactly that many of each letter.</dd>
+        <dt>Starts / Ends</dt><dd>The same wildcards work: Starts <code>S*T</code> is S with a T later, and Ends <code>?OO?</code> matches the last four letters.</dd>
+        <dt>Length</dt><dd>A range, such as <i>6 to Any</i> or <i>4 to 5</i>.</dd>
+        <dt>Resource</dt><dd>Harvesters for the resources you pick. With two or more, switch between <i>ALL</i> and <i>ANY</i>.</dd>
+        <dt>Use all tiles</dt><dd>Combinations of words that use every one of your letters.</dd>
+      </dl></details>
+      <details class="help-sec"><summary>Results and sorting</summary><dl>
+        <dt>Stat chips</dt><dd>Filter to words that boost a stat and sort by it. Pick several for a combined ranking.</dd>
+        <dt>Secret class</dt><dd>This chip lists words with any secret class. The menu that appears beside it narrows that to one class.</dd>
+        <dt>Value</dt><dd>The in-game word value: letter points + 1.5 × length.</dd>
+        <dt>DPS</dt><dd>An estimate from Damage, Attack Speed and Crit. It isn't a stat in the game.</dd>
+        <dt>Definition, ♡</dt><dd>Look the word up, or save it as a favorite.</dd>
+      </dl></details>
+      <details class="help-sec"><summary>Upgrades</summary><dl>
+        <dt>What to add</dt><dd>Letter upgrades, harvest upgrades, relics, quest rewards and, if you like, permanent talents.</dd>
+        <dt>What changes</dt><dd>Every word's stats, sorting, filters and secret classes include them.</dd>
+        <dt>Not included</dt><dd>Stats are for a newly placed building without mods, auras or meta words.</dd>
+      </dl></details>
+      <details class="help-sec"><summary>Spoilers and saved data</summary><dl>
+        <dt>Show / hide</dt><dd>Above the results. Turn off any detail you'd rather discover yourself, such as secret classes or mystery answers.</dd>
+        <dt>Used words</dt><dd>A lifetime list, separate from <b>Words made</b>. <b>HIDE USED</b> and <b>✓ USED</b> filter by it. Import it from your game save, or clear it, in Settings.</dd>
+        <dt>Saving</dt><dd>Everything is saved in this browser. Back up favorites and used words in Settings.</dd>
+      </dl></details>
       <div class="row end"><button class="pill pill-blue" value="close">GOT IT</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-new-level" class="dialog" aria-labelledby="nl-title">
+    <form method="dialog" class="dialog-inner">
+      <h2 id="nl-title"></h2>
+      <p class="small">This clears everything from your current level:</p>
+      <ul id="nl-list" class="nl-list"></ul>
+      <p class="small muted">Your talents, favorites and used-word checks stay. This can't be undone.</p>
+      <label class="check"><input type="checkbox" id="chk-nl-skip"> Don't show this again</label>
+      <div class="row end"><button class="pill" value="cancel" autofocus>CANCEL</button><button class="pill pill-go" value="go" id="btn-nl-go"></button></div>
     </form>
   </dialog>
 
   <dialog id="dlg-upgrades" class="dialog dialog-wide">
     <form method="dialog" class="dialog-inner">
       <div class="row between wrap">
-        <div>
-          <h2>Letter upgrades</h2>
-          <p class="small muted">Click a letter tile to choose its upgrade. Use + and − to switch between the available tiers.</p>
-        </div>
-        <div class="row gap-sm" id="upg-legend"></div>
+        <h2>Upgrades</h2>
+        <button class="icon-btn" value="close" aria-label="Close">✕</button>
       </div>
-      <div id="upg-grid" class="upg-section"></div>
-      <hr>
-      <div id="upg-picker" class="upg-section"></div>
-      <hr>
-      <div class="row between wrap upg-section">
-        <div id="upg-summary" class="row wrap gap-sm grow"></div>
+      <div id="upg-tabs" class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="letters">LETTERS <span class="count" hidden></span></button>
+        <button type="button" role="tab" data-tab="harvest">HARVEST <span class="count" hidden></span></button>
+        <button type="button" role="tab" data-tab="relics">RELICS <span class="count" hidden></span></button>
+        <button type="button" role="tab" data-tab="rewards">QUEST REWARDS <span class="count" hidden></span></button>
+        <button type="button" role="tab" data-tab="talents">TALENTS <span class="count" hidden></span></button>
+      </div>
+      <div data-tab-panel="letters">
+        <div class="row between wrap">
+          <p class="small muted">Click a letter tile to choose its upgrade. Use + and − to switch between the available tiers.</p>
+          <div class="row gap-sm" id="upg-legend"></div>
+        </div>
+        <div id="upg-grid" class="upg-section"></div>
+        <hr>
+        <div id="upg-picker" class="upg-section"></div>
+        <hr>
+        <div id="upg-summary" class="row wrap gap-sm upg-section"></div>
+      </div>
+      <div data-tab-panel="harvest" hidden>
+        <p class="small muted">Harvest upgrades you bought with wood. Each adds 1 harvest amount to every harvester, up to 6.</p>
+        <div id="harvest-pick" class="row wrap gap-sm upg-section"></div>
+      </div>
+      <div data-tab-panel="relics" hidden>
+        <p class="small muted">Click the relics you have. Those marked <span class="in-stats">IN STATS</span> change the stats shown for each word. The others depend on the map, the wave or combat, so they are only listed.</p>
+        <input id="inp-relic" type="search" class="text-input" placeholder="Search relics by name or effect…" spellcheck="false" aria-label="Search relics">
+        <div id="relic-list" class="relic-list"></div>
+      </div>
+      <div data-tab-panel="rewards" hidden>
+        <p class="small muted">Bonuses from finished quests. Pressing ✓ DONE on a quest adds its reward for you; use this to add or fix one by hand.</p>
+        <div id="reward-list" class="row wrap gap-sm upg-section"></div>
+        <div class="row wrap gap-sm">
+          <select id="add-type" class="text-input select reward-type" aria-label="Reward"></select>
+          <input id="add-val" class="text-input boost-val" type="number" step="0.25" min="0" aria-label="Value">
+          <button type="button" class="pill pill-blue" id="btn-add-reward">ADD</button>
+        </div>
+      </div>
+      <div data-tab-panel="talents" hidden>
+        <label class="check"><input type="checkbox" id="chk-talents"> <b>Include my permanent talents</b></label>
+        <p class="small muted">Off by default. Pick the talent you chose in each row; they stay when you start a new level.</p>
+        <div id="talent-rows" class="talent-rows"></div>
+        <div class="row wrap gap-sm"><label class="small" for="sel-diligent"><b>DILIGENT</b> (communal): extra stats from minor quests</label><select id="sel-diligent" class="text-input select reward-type"></select></div>
+      </div>
+      <div class="row end">
         <div class="row gap-sm">
           <button type="button" class="pill" id="btn-upg-clear">CLEAR ALL</button>
           <button class="pill pill-blue" value="close">CLOSE</button>
         </div>
       </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-level" class="dialog dialog-wide">
+    <form method="dialog" class="dialog-inner">
+      <div class="row between">
+        <h2>Level select <span id="lv-count" class="small muted"></span></h2>
+        <button class="icon-btn" value="close" aria-label="Close">✕</button>
+      </div>
+      <p class="small muted">Every word is a level. Selecting one applies its word restrictions and starting quests. Stats shown are the word's own, without upgrades. Restrictions in <span class="restr word">purple</span> limit the words you can make.</p>
+      <div class="lv-filters">
+        <input id="lv-text" type="search" class="text-input upper" placeholder="Level word   (? and * work too)" spellcheck="false" autocomplete="off" aria-label="Level word">
+        <div id="lv-tiers" class="stat-filters" aria-label="Difficulty"></div>
+        <div class="lv-selects">
+          <select id="lv-rule" class="text-input select" aria-label="Must have this restriction"></select>
+          <select id="lv-not" class="text-input select" aria-label="Exclude this restriction"></select>
+          <select id="lv-major" class="text-input select" aria-label="Major quest"></select>
+          <select id="lv-faction" class="text-input select" aria-label="Faction"></select>
+          <select id="lv-terrain" class="text-input select" aria-label="Map type"></select>
+          <select id="lv-sort" class="text-input select" aria-label="Sort levels"><option value="easy">Easiest first</option><option value="hard">Hardest first</option><option value="alpha">A to Z</option><option value="stats" hidden>Best chosen stats</option></select>
+        </div>
+        <div class="row wrap gap-sm"><span class="field-lbl">Word</span><span id="lv-shapes" class="stat-filters"></span></div>
+        <details id="lv-stat-box" class="lv-stat-box"><summary>Filter by stats and secret classes <span id="lv-stat-on" class="count" hidden></span></summary>
+          <div id="lv-stats" class="stat-filters"></div>
+          <select id="lv-class" class="text-input select sel-class" aria-label="Secret class" hidden></select></details>
+        <div class="row wrap gap-sm"><span id="lv-rules" class="row wrap gap-sm"></span>
+          <button type="button" id="lv-used" class="pill toggle used small-pill" title="Only levels whose word you have made before" hidden>✓ USED WORDS</button>
+          <button type="button" id="lv-clear" class="mini ghost">CLEAR FILTERS</button></div>
+      </div>
+      <div id="lv-results" class="lv-results"></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-show" class="dialog">
+    <form method="dialog" class="dialog-inner">
+      <div class="row between">
+        <h2>Show or hide details</h2>
+        <button class="icon-btn" value="close" aria-label="Close">✕</button>
+      </div>
+      <p class="small muted">Untick anything you would rather not see, for example secret classes you want to discover yourself. Everything is shown by default.</p>
+      <h3>Word information</h3>
+      <div id="show-info" class="show-grid"></div>
+      <h3>Stats</h3>
+      <div id="show-stats" class="show-grid"></div>
+      <div class="row end"><button type="button" class="pill" id="btn-hide-all">HIDE ALL</button><button type="button" class="pill" id="btn-show-all">SHOW ALL</button><button class="pill pill-blue" value="close">CLOSE</button></div>
     </form>
   </dialog>
 
@@ -286,61 +435,20 @@
         <h2>Quests</h2>
         <button class="icon-btn" value="close" aria-label="Close">✕</button>
       </div>
-      <p class="small muted">Read from the game files. Each level has a major quest and minor quests, which reward a stat bonus. Below difficulty 4, major quest targets are scaled down (the triple-class quest is not). Every quest can be set in a slot; word quests flag matching words, and board quests are shown as a reminder.</p>
-
-      <h3>Major quests</h3>
-      <table class="quest-table">
-        <thead><tr><th>Quest</th><th>Goal</th><th class="num">Target</th><th>Finder</th></tr></thead>
-        <tbody>
-          <tr><td>USE {N} {X}s, rare</td><td>Use one letter from Q X J Z in completed words</td><td class="num">3</td><td class="yes">Flags words with the letter</td></tr>
-          <tr><td>USE {N} {X}s, high</td><td>Use one letter from F H V W Y K</td><td class="num">5</td><td class="yes">Flags words with the letter</td></tr>
-          <tr><td>USE {N} {X}s, mid</td><td>Use one letter from D G B C M P</td><td class="num">7</td><td class="yes">Flags words with the letter</td></tr>
-          <tr><td>USE {N} {X}s, common</td><td>Use one letter from A E I O U L N S T R (vowels only when 1-point consonants are banned)</td><td class="num">12</td><td class="yes">Flags words with the letter</td></tr>
-          <tr><td>WORDS OF 7+ LETTERS</td><td>Make words of 7 or more letters</td><td class="num">5</td><td class="yes">Flags words</td></tr>
-          <tr><td>WORDS OF 8+ LETTERS</td><td>Make words of 8 or more letters</td><td class="num">3</td><td class="yes">Flags words</td></tr>
-          <tr><td>THREE-LETTER WORDS</td><td>Words of exactly 3 letters</td><td class="num">15</td><td class="yes">Flags words</td></tr>
-          <tr><td>FOUR-LETTER WORDS</td><td>Words of exactly 4 letters</td><td class="num">12</td><td class="yes">Flags words</td></tr>
-          <tr><td>FIVE-LETTER WORDS</td><td>Words of exactly 5 letters</td><td class="num">10</td><td class="yes">Flags words</td></tr>
-          <tr><td>SIX-LETTER WORDS</td><td>Words of exactly 6 letters</td><td class="num">7</td><td class="yes">Flags words</td></tr>
-          <tr><td>SEVEN-LETTER WORDS</td><td>Words of exactly 7 letters</td><td class="num">4</td><td class="yes">Flags words</td></tr>
-          <tr><td>A {N}+ LETTER WORD</td><td>Make a word of 12 or more letters</td><td class="num">1</td><td class="yes">Flags words</td></tr>
-          <tr><td>CURSED WORDS</td><td>Make cursed words</td><td class="num">6</td><td class="yes">Flags words</td></tr>
-          <tr><td>RACK CLEARS</td><td>Use every letter on your rack</td><td class="num">5</td><td class="yes">Flags words using all your letters</td></tr>
-          <tr><td>AN {N}+ LETTER META WORD</td><td>Spell a meta word of 8+ letters with your buildings</td><td class="num">1</td><td class="no">Board quest</td></tr>
-          <tr><td>BUILDINGS DESTROYED</td><td>Have buildings destroyed by the enemy (deleting doesn't count)</td><td class="num">13</td><td class="no">Board quest</td></tr>
-          <tr><td>MINE OUT {N} NODES</td><td>Mine resource nodes down to 0</td><td class="num">3</td><td class="no">Board quest</td></tr>
-          <tr><td>HOLD {N} WOOD</td><td>Have this much wood at one time</td><td class="num">1,250</td><td class="no">Board quest</td></tr>
-          <tr><td>HOLD {N} ORE</td><td>Have this much ore at one time</td><td class="num">1,250</td><td class="no">Board quest</td></tr>
-          <tr><td>HOLD {N} CRYSTAL</td><td>Have this much crystal at one time</td><td class="num">1,000</td><td class="no">Board quest</td></tr>
-          <tr><td>TRIPLE-CLASS BUILDING</td><td>Control a building with 3+ secret classes</td><td class="num">1</td><td class="no">Board quest</td></tr>
-        </tbody>
-      </table>
-
-      <h3>Minor quests</h3>
-      <table class="quest-table">
-        <thead><tr><th>Quest</th><th>Goal</th><th class="num">Target</th><th>Finder</th></tr></thead>
-        <tbody>
-          <tr><td>AN 8+ LETTER WORD</td><td>Make a word with 8 or more letters</td><td class="num">1</td><td class="yes">Flags words</td></tr>
-          <tr><td>2 TRIPLE-LETTER WORDS</td><td>Words with the same letter 3+ times</td><td class="num">2</td><td class="yes">Flags words</td></tr>
-          <tr><td>A QUADRUPLE LETTER</td><td>A word with the same letter 4+ times</td><td class="num">1</td><td class="yes">Flags words</td></tr>
-          <tr><td>2 DOUBLE-PAIR WORDS</td><td>Words with two different letters twice each</td><td class="num">2</td><td class="yes">Flags words</td></tr>
-          <tr><td>A 14+ POINT WORD</td><td>Tile points across the word total 14+</td><td class="num">1</td><td class="yes">Flags words</td></tr>
-          <tr><td>Y AS THE ONLY VOWEL</td><td>No A/E/I/O/U, and uses a Y</td><td class="num">1</td><td class="yes">Flags words</td></tr>
-          <tr><td>A VOWEL-HEAVY WORD</td><td>6+ letters with at most two consonants (Y counts as a vowel)</td><td class="num">1</td><td class="yes">Flags words</td></tr>
-          <tr><td>3 BOOKENDED WORDS</td><td>Words that begin and end with the same letter</td><td class="num">3</td><td class="yes">Flags words</td></tr>
-          <tr><td>2 PALINDROMES</td><td>Words that read the same backwards</td><td class="num">2</td><td class="yes">Flags words</td></tr>
-          <tr><td>MAKE '…'</td><td>Make one given 8-letter word (24 possible)</td><td class="num">1</td><td class="yes">Flags the word</td></tr>
-          <tr><td>MYSTERY WORD</td><td>Make the 4–5 letter word that matches the definition shown</td><td class="num">1</td><td class="yes">Definition search</td></tr>
-          <tr><td>FULLY MODDED</td><td>Control 4 buildings that each hold 2 modifiers</td><td class="num">4</td><td class="no">Board quest</td></tr>
-          <tr><td>3 OF A KIND</td><td>Control 3 copies of the same tower or harvester</td><td class="num">3</td><td class="no">Board quest</td></tr>
-        </tbody>
-      </table>
+      <p class="small muted">The number is how many you need. Quests you have now are marked, and words that count for them are tagged in the results.</p>
+      <div class="qg-head qg-major"><h3>Major quest</h3><span class="small">One per level. Reward: a global upgrade or a third mod slot. Easier levels need fewer.</span></div>
+      <div id="quest-guide-0" class="qg-groups"></div>
+      <div class="qg-head qg-minor"><h3>Minor quests</h3><span class="small">Two at a time. Reward: a boost to damage, HP, range or armor.</span></div>
+      <div id="quest-guide-1" class="qg-groups"></div>
       <div class="row end"><button class="pill pill-blue" value="close">CLOSE</button></div>
     </form>
   </dialog>
 
   <div id="toasts" class="toasts" aria-live="polite"></div>
   <script src="solver.js"></script>
+  <script src="gamedata.js"></script>
+  <script src="extras.js"></script>
+  <script src="board.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -8,9 +8,14 @@ A word finder for [Towers of Babble](https://store.steampowered.com/app/4984400/
 
 - Search by available letters, starting and ending letters, and letters the word contains, with `?` and `*` wildcards
 - Filter by length, stats, effects and resources, and sort by any stat, length or DPS
-- Clever mode for finding word combinations
-- Letter upgrades and semantic bonuses
+- Use All Tiles: find combinations of words that use every one of your letters
+- Level Select: search every level by word, difficulty, restriction, quest, faction or map type, and apply its word restrictions and quests
+- Letter and harvest upgrades, relics, quest rewards and (optionally) talents, included in every word's stats
+- Secret classes tagged, including those a word only reaches with your upgrades
+- Semantic bonuses, with words that match the ones you've already made tagged
+- Your buildings and the mods on them, so semantic matches only use free slots and mods you haven't placed
 - Quest tracking, with the words that count towards each quest tagged
+- Show or hide individual details to avoid spoilers
 - Favorites and used words, saved in your browser
 
 ## Differences from Mootzfeldt's app
@@ -20,6 +25,16 @@ A word finder for [Towers of Babble](https://store.steampowered.com/app/4984400/
 
 ### Only in Mootzfeldt's app
 - Link the game folder to load the word data straight from the game files, so it stays current when the game updates
+
+## Updating the game data
+
+`web/tools/extract/extract_game_data.ps1` (Windows PowerShell) rebuilds the level and second semantic data from an installed copy of the game, which it only reads:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File web/tools/extract/extract_game_data.ps1 -Game "<game folder>"
+```
+
+`web/gamedata.js` holds the secret class, relic and talent tables, and needs checking by hand after a game update.
 
 ---
 
