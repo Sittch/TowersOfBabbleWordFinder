@@ -3,12 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Towers of Babble — Word Finder</title>
-  <meta name="description" content="Word finder for Towers of Babble: find towers, harvesters, and mods from your available letters.">
+  <title>Towers of Babble Word Finder: Best Words, Quests, and Void Levels</title>
+  <meta name="description" content="Free word finder for Towers of Babble. Find the best towers, harvesters, and mods from your letters, track quests, pick any level, and see Void level starting letters and relic offers.">
+  <link rel="canonical" href="https://sittch.github.io/TowersOfBabbleWordFinder/">
   <link rel="icon" href="icon.ico">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Towers of Babble Word Finder">
+  <meta property="og:title" content="Towers of Babble Word Finder">
+  <meta property="og:description" content="Free word finder for Towers of Babble. Find the best towers, harvesters, and mods from your letters, track quests, pick any level, and see Void level starting letters and relic offers.">
+  <meta property="og:url" content="https://sittch.github.io/TowersOfBabbleWordFinder/">
+  <meta property="og:image" content="https://sittch.github.io/TowersOfBabbleWordFinder/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Towers of Babble Word Finder over a recolored Tower of Babel painting">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Towers of Babble Word Finder">
+  <meta name="twitter:description" content="Free word finder for Towers of Babble. Find the best towers, harvesters, and mods from your letters, track quests, pick any level, and see Void level starting letters and relic offers.">
+  <meta name="twitter:image" content="https://sittch.github.io/TowersOfBabbleWordFinder/share.jpg">
+  <script type="application/ld+json">
+  {"@context": "https://schema.org", "@type": "WebApplication", "name": "Towers of Babble Word Finder",
+    "url": "https://sittch.github.io/TowersOfBabbleWordFinder/", "description": "Free word finder for Towers of Babble. Find the best towers, harvesters, and mods from your letters, track quests, pick any level, and see Void level starting letters and relic offers.",
+    "applicationCategory": "GameApplication", "operatingSystem": "Any", "browserRequirements": "Requires JavaScript",
+    "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+    "author": {"@type": "Person", "name": "Sittch", "url": "https://github.com/Sittch"},
+    "about": {"@type": "VideoGame", "name": "Towers of Babble", "author": {"@type": "Organization", "name": "Everybody House Games"}}}
+  </script>
+  <link rel="preload" href="data/words.json" as="fetch" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap">
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap"></noscript>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -149,6 +173,25 @@
       <hr>
       <div id="results" class="results"></div>
     </section>
+
+    <details class="panel about">
+      <summary><h2>About this word finder</h2></summary>
+      <p>A free, fan-made word finder for <b>Towers of Babble</b>, the word-building tower defense game by Everybody House Games. Enter the letters on your rack to see every tower, harvester, and mod you can build, with stats read straight from the game files.</p>
+      <dl>
+        <dt>What is the best word in Towers of Babble?</dt>
+        <dd>It depends on your letters, the level, your upgrades, and your quests. Enter your letters and sort by value or DPS, or pick a stat such as attack speed or range. Add your letter upgrades, relics, harvest, and talents so every word shows the stats you'll really get.</dd>
+        <dt>Can it find words for a specific level?</dt>
+        <dd>Yes. <b>Level Select</b> finds any level by its word, difficulty, faction, map, or restrictions. It hides the words that level blocks and fills in its quests.</dd>
+        <dt>How do Void levels work?</dt>
+        <dd>On Void levels, your starting letters and every relic offer depend only on the level's word. Pick a Void level and the word finder fills in your starting letters and lists the relic offers in the order you'll get them.</dd>
+        <dt>Does it help with quests?</dt>
+        <dd>Set your major quest and two minor quests, and words that count toward them are flagged. Click a flag to show only those words.</dd>
+        <dt>Can it use all my tiles at once?</dt>
+        <dd>Turn on <b>Use all tiles</b> to see combinations of words that together use every letter you have, so you can clear your rack.</dd>
+        <dt>Is it official?</dt>
+        <dd>No. It's a fan-made tool, not affiliated with the developers. It builds on <a href="https://github.com/Mootzfeldt/TowersOfBabbleWordFinder" target="_blank" rel="noopener">Levi's desktop word finder</a>, and the code is <a href="https://github.com/Sittch/TowersOfBabbleWordFinder" target="_blank" rel="noopener">on GitHub</a>.</dd>
+      </dl>
+    </details>
 
     <footer class="footer muted small">
       Word data extracted from the game files of Towers of Babble by Everybody House Games. Fan-made tool, not affiliated with the developers.
