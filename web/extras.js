@@ -780,6 +780,7 @@ async function startLevel(info) {
   state.sem = new Map();
   semJob++;
   rulesCache = null;
+  questPeek = false;
   state.quests = [0, 1, 2].map((i) => (info ? levelQuest(i) : emptyQuest()));
   state.mysteryHits = [null, null, null];
   saveRun(); saveBoosts(); saveQuests();
@@ -815,7 +816,39 @@ function minorReward(stat, claimed = state.run.claimed) {
   return Math.max(0.25, pyRound(((dmg * 2) / (stat === "range" ? 6 : 3)) * 4) / 4);
 }
 
-/** Claim a minor quest's reward and, on a known level, bring up the next quest. */
+/** The level's next minor quest from this place in its fixed order, skipping a kind that is still active (Quests.SpawnMinor). */
+function nextMinor(cursor, active) {
+  const list = state.run.level ? state.run.level.minors : [];
+  for (let t = 0; t < list.length; t++) {
+    const pos = cursor++, kind = list[pos % list.length][0];
+    if (kind !== active) return { q: pos < list.length ? questFromLevel(kind) : { ...emptyQuest(), kind }, cursor }; // later rounds re-roll word and reward
+  }
+  return { q: emptyQuest(), cursor };
+}
+let questPeek = false;
+/** What comes after the two active quests, if they are finished in order: the rest of this round, at least 3. */
+function renderQuestNext() {
+  const L = state.run.level, btn = $("btn-quest-next"), box = $("quest-next"), can = !!L && L.minors.length > 0 && !state.questCollapsed;
+  btn.hidden = !can;
+  if (!can) questPeek = false;
+  btn.setAttribute("aria-expanded", String(questPeek));
+  btn.textContent = questPeek ? "HIDE NEXT" : "PEEK NEXT";
+  box.hidden = !questPeek;
+  if (!questPeek) { box.innerHTML = ""; return; }
+  let { cursor } = state.run, active = state.quests[2].kind;
+  const items = [];
+  while (items.length < 3 || cursor < L.minors.length) {
+    const n = nextMinor(cursor, active);
+    if (!n.q.kind) break;
+    const title = questTitle(QUEST_KINDS[n.q.kind], n.q), answer = n.q.answer && !isHidden("mystery") ? ` (${n.q.answer.toUpperCase()})` : "";
+    items.push(`<li><b>${escapeHtml(title)}${answer}</b> <span class="${n.q.stat ? "q-reward" : "muted"}">${n.q.stat ? `+${n.q.stat === "health" ? "HP" : prettyName(n.q.stat)}` : "new reward"}</span></li>`);
+    ({ cursor } = n);
+    active = n.q.kind;
+  }
+  box.innerHTML = `<ol>${items.join("")}</ol><div class="tiny muted">After the last one, the same order starts over with new words and rewards.</div>`;
+}
+
+/** Claim a minor quest's reward. The other one moves up and, on a known level, the next one joins after it. */
 function claimMinor(slot, stat) {
   const run = state.run;
   let msg = "Quest complete";
@@ -826,18 +859,15 @@ function claimMinor(slot, stat) {
     msg = `Added ${boostText(stat, value)}`;
   }
   run.claimed++;
-  let next = emptyQuest();
-  if (run.level && run.level.minors.length) {
-    const list = run.level.minors, other = state.quests[slot === 1 ? 2 : 1].kind;
-    for (let t = 0; t < list.length; t++) {
-      const pos = run.cursor++, kind = list[pos % list.length][0];
-      if (kind === other) continue;
-      next = pos < list.length ? questFromLevel(kind) : { ...emptyQuest(), kind }; // later rounds re-roll word and reward
-      break;
-    }
+  if (slot === 1) {
+    state.quests[1] = state.quests[2];
+    state.mysteryHits[1] = state.mysteryHits[2];
+    if (state.questFilter.has(2) && !state.questFilter.has(1)) { state.questFilter = new Set([...state.questFilter].map((i) => (i === 2 ? 1 : i))); savePrefs(); }
   }
-  state.quests[slot] = next;
-  state.mysteryHits[slot] = null;
+  const { q: next, cursor } = nextMinor(run.cursor, state.quests[1].kind);
+  run.cursor = cursor;
+  state.quests[2] = next;
+  state.mysteryHits[2] = null;
   if (next.kind) msg += `. Next: ${questTitle(QUEST_KINDS[next.kind], next)}`;
   saveQuests();
   toast(msg, "ok");

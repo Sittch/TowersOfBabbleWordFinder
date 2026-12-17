@@ -2913,6 +2913,7 @@ function renderQuests() {
   cb.setAttribute("aria-expanded", String(!state.questCollapsed));
   cb.title = state.questCollapsed ? "Show quests" : "Hide quests";
   renderQuestSummary();
+  renderQuestNext();
   renderLevelPanel();
   state.quests.forEach((q, i) => { if (q.kind === "DefinitionWord") updateMysteryHits(i, false); });
   renderQuestCounts();
@@ -3084,6 +3085,7 @@ function bindQuestEvents() {
     const b = GLOBAL_BUFF_BY_KEY[e.target.value];
     if (b) $("boost-val").value = b[2];
   });
+  $("btn-quest-next").addEventListener("click", () => { questPeek = !questPeek; renderQuestNext(); });
   $("btn-quest-collapse").addEventListener("click", () => {
     state.questCollapsed = !state.questCollapsed;
     savePrefs();

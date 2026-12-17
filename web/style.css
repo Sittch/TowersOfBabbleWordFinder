@@ -661,3 +661,10 @@ button.used-mark:hover { background: #b71c1c; }
 .b-why { color: #b71c1c; font-weight: 700; }
 @media (max-width: 640px) { .seg button { min-height: 32px; } .b-meta i { line-height: 26px; min-width: 24px; } }
 #inp-made:read-only { background: #ececec; cursor: default; }
+
+/* Upcoming minor quests */
+.quest-next { background: #fff; border: 1.5px solid #c8c8c8; border-radius: 8px; padding: 8px 10px; }
+.quest-next[hidden] { display: none; }
+.quest-next ol { margin: 0 0 6px; padding-left: 24px; font-size: 12px; line-height: 1.6; columns: 260px 3; column-gap: 24px; }
+.quest-next li { break-inside: avoid; }
+.quest-next .q-reward { font-size: 11px; font-weight: 700; white-space: nowrap; }
