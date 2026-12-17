@@ -570,6 +570,9 @@ button.used-mark:hover { background: #b71c1c; }
 .head-q { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: #1565c0; color: #fff; font-size: 13px; line-height: 1; }
 .head-btn svg { color: #1565c0; }
 .head-btn { position: relative; }
+.spoiler { position: relative; cursor: pointer; }
+.spoiler > * { filter: blur(6px); user-select: none; pointer-events: none; }
+.spoiler::after { content: "SPOILER"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; color: #4a4a4a; }
 .head-count { background: var(--orange); color: #1b1b1b; border-radius: 9999px; padding: 1px 7px; font-size: 11px; line-height: 1.3; }
 @media (max-width: 640px) { .head-count { position: absolute; top: -5px; right: -5px; padding: 0 5px; } }
 
