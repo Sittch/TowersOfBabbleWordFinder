@@ -1393,7 +1393,7 @@ const DB = {
         }
         if (needed > wildcards) continue;
       }
-      if (effects.length && (rec.kind !== "HARVESTER" || !(q.effectAny ? effects.some(hasTag) : effects.every(hasTag)))) continue;
+      if (effects.length && rec.kind === "HARVESTER" && !(q.effectAny ? effects.some(hasTag) : effects.every(hasTag))) continue;
       const w = rec.word;
       if (starts && !starts(w)) continue;
       if (ends && !ends(w)) continue;
@@ -1639,14 +1639,14 @@ function runSearch(reset = true) {
   let base = DB.search({
     ...q, effect: forB || plan ? "" : q.effect, favoritesOnly: state.favoritesOnly, favorites: state.favorites,
     usedOnly: state.usedOnly, hideUsed: state.hideUsed, usedWords: state.usedWords,
-    kinds: forB || (state.modOp && !plan) ? new Set(["MOD"]) : plan ? new Set(["TOWER", "HARVESTER"]) : q.effect ? new Set(["HARVESTER"]) : state.kinds, includeTwo: state.includeTwo,
+    kinds: forB ? new Set(["MOD"]) : plan ? new Set(["TOWER", "HARVESTER"]) : state.kinds, includeTwo: state.includeTwo,
   });
 
   base = applyLevelFilters(base, !hasRack);
   if (forB) base = findMods(base, forB);
   if (plan) base = base.filter((r) => r.word[0] === plan.ch);
   const op = plan ? "" : state.modOp;
-  if (op) base = base.filter((r) => opStats(r, op));
+  if (op) base = base.filter((r) => r.kind !== "MOD" || opStats(r, op));
 
   // Quests: count words per active quest; the "Only show" buttons keep words for the picked quests.
   state.baseWords = new Set(base.map((r) => r.word));
@@ -1671,7 +1671,7 @@ function runSearch(reset = true) {
 
   const counts = new Array(STAT_FILTERS.length).fill(0);
   for (const rec of base) {
-    let m = op ? rec.positiveMask & opStats(rec, op) : rec.positiveMask;
+    let m = op && rec.kind === "MOD" ? rec.positiveMask & opStats(rec, op) : rec.positiveMask;
     while (m) { const bit = m & -m; counts[31 - Math.clz32(bit)]++; m ^= bit; }
   }
   state.statCounts = counts;
@@ -1680,7 +1680,7 @@ function runSearch(reset = true) {
   let matches = base;
   if (selected.length) {
     const req = selected.reduce((m, k) => m | BIT[k], 0);
-    matches = base.filter((r) => (r.positiveMask & req) === req && (!op || opStats(r, op) & req));
+    matches = base.filter((r) => (r.positiveMask & req) === req && (!op || r.kind !== "MOD" || opStats(r, op) & req));
     if (state.statFilters.has("class") && state.classFilter) matches = matches.filter((r) => r.classes.includes(state.classFilter));
   }
 
@@ -2189,10 +2189,7 @@ function setToggle(btn, on) {
 }
 
 function syncControls() {
-  const only = state.modOp ? "MOD" : state.effects.size ? "HARVESTER" : ""; // these filters fit one kind of word
-  document.querySelectorAll("#kind-buttons .kind").forEach((b) => {
-    setToggle(b, only ? b.dataset.kind === only : state.kinds.has(b.dataset.kind));
-  });
+  document.querySelectorAll("#kind-buttons .kind").forEach((b) => setToggle(b, state.kinds.has(b.dataset.kind)));
   document.querySelectorAll("#op-buttons [data-op]").forEach((b) => setToggle(b, b.dataset.op === state.modOp));
   $("sel-sort").value = state.sortMode;
   document.querySelectorAll("#effect-buttons .res").forEach((b) => setToggle(b, state.effects.has(b.dataset.effect)));
@@ -2320,13 +2317,6 @@ function applyForm() {
   state.applied = formSnapshot();
   updatePending();
   runSearch(true);
-}
-
-/** Turn off the resource and add/multiply filters. */
-function clearSubFilters() {
-  state.effects.clear();
-  state.modOp = "";
-  state.applied.effect = "";
 }
 
 /** Empty the letters and every search filter; keeps view choices such as sorting. */
@@ -3178,7 +3168,7 @@ function bindEvents() {
     const b = e.target.closest("[data-effect]");
     if (!b) return;
     const v = b.dataset.effect;
-    if (state.effects.has(v)) state.effects.delete(v); else { state.effects.add(v); state.kinds.add("HARVESTER"); state.modOp = ""; }
+    if (state.effects.has(v)) state.effects.delete(v); else { state.effects.add(v); state.kinds.add("HARVESTER"); }
     savePrefs();
     syncControls();
     state.applied.effect = formSnapshot().effect;
@@ -3193,20 +3183,16 @@ function bindEvents() {
     const b = e.target.closest("[data-kind]");
     if (!b) return;
     const k = b.dataset.kind;
-    const only = state.modOp ? "MOD" : state.effects.size ? "HARVESTER" : "";
-    if (only === k) state.kinds.delete(k); // turning the kind off turns off the filters under it
-    else if (only || !state.kinds.has(k)) state.kinds.add(k);
-    else state.kinds.delete(k);
-    if (only) clearSubFilters();
+    if (!state.kinds.delete(k)) state.kinds.add(k);
+    else if (k === "MOD") state.modOp = ""; // a type that's off has no filters
+    else if (k === "HARVESTER") { state.effects.clear(); state.applied.effect = ""; }
     syncControls(); savePrefs(); updatePending(); runSearch(true);
   });
   $("op-buttons").addEventListener("click", (e) => {
     const b = e.target.closest("[data-op]");
     if (!b) return;
-    const op = state.modOp === b.dataset.op ? "" : b.dataset.op;
-    clearSubFilters();
-    state.modOp = op;
-    if (op) state.kinds.add("MOD");
+    state.modOp = state.modOp === b.dataset.op ? "" : b.dataset.op;
+    if (state.modOp) state.kinds.add("MOD");
     syncControls(); savePrefs(); updatePending(); runSearch(true);
   });
   $("sel-sort").addEventListener("change", (e) => {
