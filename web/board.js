@@ -1,15 +1,43 @@
 /* Your board: the buildings made on this level and the mods on each. Loaded after extras.js, before app.js.
 
    state.run.made is the one list behind it, in the order the words were made:
-   { id, w, on, gone, slot3, start, one }
+   { id, w, on, gone, slot3, start, one, up }
    - on:    for a mod, the id of the building it sits on (0 = not placed)
    - gone:  destroyed or deleted in the game; still counts as a word made
    - slot3: has the major quest's bonus slot
    - start: a starting building; one: cursed with a single mod slot
+   - up:    the letter upgrades it was made with, { letter: [key, tier, value] }; null = not known yet.
+            The game stores these on a word when it's formed (LetterBuffs.Snapshot), so later ones don't change it
 
    Slot rules follow the game's Building.SlotCount, LevelModCap and CanAttach. */
 
-const madeItem = (id, w, extra) => ({ id, w, on: 0, gone: false, slot3: false, start: false, one: false, ...extra });
+const madeItem = (id, w, extra) => ({ id, w, on: 0, gone: false, slot3: false, start: false, one: false, up: null, ...extra });
+/** The letter upgrades you have now, including ones picked while the upgrades dialog is still open. */
+const lettersNow = () => statsLate || DB.activeUpgrades;
+const pickLetters = (w, from) => Object.fromEntries([...new Set(w)].filter((ch) => from[ch]).map((ch) => [ch, from[ch].slice()]));
+// Starting buildings never have any: the game gives them an empty snapshot (GiveLoadoutUnits, MakeStarter).
+const lettersOf = (m) => m.start ? {} : m.up || pickLetters(m.w, DB.activeUpgrades);
+function readLetters(up, w) {
+  if (!up || typeof up !== "object" || Array.isArray(up)) return null;
+  return Object.fromEntries(Object.entries(up).filter(([ch, v]) => /^[a-z]$/.test(ch) && w.includes(ch) && Array.isArray(v) && typeof v[0] === "string" && [1, 2, 3].includes(v[1]) && v[2] > 0));
+}
+/** Words saved before upgrades were kept with them: take the ones you have now. Returns whether anything changed. */
+function settleLetters() {
+  const unknown = state.run.made.filter((m) => !m.up);
+  for (const m of unknown) m.up = pickLetters(m.w, DB.activeUpgrades);
+  return unknown.length > 0;
+}
+/** A fresh copy of a made word's record with the letter upgrades it was made with, and no run bonuses yet. */
+function madeRecord(m) {
+  const rec = DB.byWord.get(m.w);
+  if (!rec) return null;
+  const r = Object.assign(Object.create(Object.getPrototypeOf(rec)), rec), up = lettersOf(m);
+  if (r._snapshot) SNAPSHOT_FIELDS.forEach((f, i) => { r[f] = r._snapshot[i]; });
+  else r._snapshot = SNAPSHOT_FIELDS.map((f) => r[f]);
+  r.hasLetterUpgrade = r.hasRun = false;
+  if (Object.keys(up).length) r.applyLetterUpgrades(up);
+  return r;
+}
 const madeWords = () => state.run.made.map((m) => m.w);
 
 /** Saved list -> clean list. Older saves only had the words. */
@@ -20,7 +48,7 @@ function readMade(raw) {
   for (const m of raw.made) {
     if (!m || !isWord(m.w) || !Number.isInteger(m.id) || m.id < 1 || seen.has(m.id)) continue;
     seen.add(m.id);
-    out.push(madeItem(m.id, m.w, { on: Number.isInteger(m.on) ? m.on : 0, gone: !!m.gone, slot3: !!m.slot3, start: !!m.start, one: !!m.one }));
+    out.push(madeItem(m.id, m.w, { on: Number.isInteger(m.on) ? m.on : 0, gone: !!m.gone, slot3: !!m.slot3, start: !!m.start, one: !!m.one, up: readLetters(m.up, m.w) }));
   }
   for (const m of out) if (m.on && !seen.has(m.on)) m.on = 0;
   return out;
@@ -29,7 +57,7 @@ function addMade(words) {
   const made = state.run.made;
   let id = made.reduce((n, m) => Math.max(n, m.id), 0);
   for (const w of words) {
-    made.push(madeItem(++id, w, { start: state.run.starterOnly && !isModWord(w) }));
+    made.push(madeItem(++id, w, { start: state.run.starterOnly && !isModWord(w), up: pickLetters(w, lettersNow()) }));
     const plan = isModWord(w) ? null : planFor();
     if (plan && plan.ch === w[0]) fillPlan(plan.m, plan.at, id);
   }
@@ -114,7 +142,7 @@ function renderBoard() {
   const cross = state.run.meta.find((m) => m.id === metaPick), free = spell ? new Set(metaFree()) : null;
 
   const pct = (n) => (n ? `<span class="b-pct">⚭ +${n}%</span>` : "");
-  const modBtn = (m, bonus, glow, tip = "") => `<button type="button"${tip ? ` title="${tip}"` : ""} class="b-mod${m.id === boardPick ? " picked" : ""}${glow ? " fits" : ""}" data-item="${m.id}" aria-pressed="${m.id === boardPick}">${m.w.toUpperCase()}${pct(bonus)}</button>`;
+  const modBtn = (m, bonus, glow, tip = "") => `<button type="button"${tip ? ` title="${tip}"` : ""} class="b-mod${m.id === boardPick ? " picked" : ""}${glow ? " fits" : ""}" data-item="${m.id}" aria-pressed="${m.id === boardPick}"><span>${madeNameHtml(m)}</span>${pct(bonus)}</button>`;
   const cards = builds.map((b) => {
     const rec = DB.byWord.get(b.w), on = modsOn(b), open = freeSlots(b, rules), name = b.w.toUpperCase();
     const fits = curMod && curMod.on !== b.id && open, bonus = fits ? boardSem(curMod.w, b.w) : 0;
@@ -126,7 +154,7 @@ function renderBoard() {
     const star = b.start || rules.startOne ? `<button type="button" class="b-star${b.start ? " on" : ""}" data-star="${b.id}" aria-pressed="${b.start}" aria-label="${name} is a starting building" title="${b.start ? "Starting building" : "Mark as a starting building"}${rules.startOne ? (isTowerWord(b.w) ? ": starting towers hold one mod on this level" : ": harvesters keep both mod slots") : ""}">${b.start ? "★" : "☆"}</button>` : "";
     const own = buildingRecord(b), then = fits ? buildingRecord(b, curMod) : null;
     const cls = `b-card c-${rec ? rec.meta.cls : "tower"}${b.id === boardPick ? " picked" : ""}${fits ? " fits" : ""}${bonus ? " bonus" : ""}${curMod && !fits && curMod.on !== b.id ? " dim" : ""}${open ? "" : " full"}${cross ? (cross.on.includes(b.id) ? " inmeta" : " dim") : ""}`;
-    return `<div class="${cls}">${star}<button type="button" class="b-name" data-item="${b.id}" aria-pressed="${b.id === boardPick}">${name}</button>${classPips(own, then)}${on.map((m) => { const n = boardSem(m.w, b.w); return modBtn(m, 0, false, n ? `Semantic bonus with ${name}: +${n}%` : ""); }).join("")}${empty}</div>`;
+    return `<div class="${cls}">${star}<button type="button" class="b-name" data-item="${b.id}" aria-pressed="${b.id === boardPick}">${madeNameHtml(b)}</button>${classPips(own, then)}${on.map((m) => { const n = boardSem(m.w, b.w); return modBtn(m, 0, false, n ? `Semantic bonus with ${name}: +${n}%` : ""); }).join("")}${empty}</div>`;
   }).join("") + (spell ? spell.map((s, i) => (s.id ? "" : `<button type="button" class="b-card b-letter b-plan" data-unplan="${i}" title="Take this letter out"><b>${s.ch.toUpperCase()}</b>new<span class="b-at">${i + 1}</span></button>`)).join("") : "");
   const canAdd = curB && freeSlots(curB, rules) > 0;
   el.innerHTML = `${builds.length ? `<div class="b-row"><span class="field-lbl">Buildings</span>${cards}</div>${!spell && rules.startOne && !builds.some((b) => b.start) ? `<div class="small b-hint">Click ☆ on the buildings you started with. Starting towers hold one mod on this level; harvesters still hold two.</div>` : ""}` : ""}
@@ -139,10 +167,28 @@ function renderBoard() {
   syncMetaMode();
   syncFind();
   if (hadFocus) {
-    const same = hadFocus.item ? `[data-item="${hadFocus.item}"]` : hadFocus.act ? `[data-act="${hadFocus.act}"]` : hadFocus.star ? `[data-star="${hadFocus.star}"]` : hadFocus.find ? `[data-find="${hadFocus.find}"]` : "";
+    const same = hadFocus.item ? `[data-item="${hadFocus.item}"]` : hadFocus.act ? `[data-act="${hadFocus.act}"]` : hadFocus.up ? `[data-up="${hadFocus.up}"]` : hadFocus.star ? `[data-star="${hadFocus.star}"]` : hadFocus.find ? `[data-find="${hadFocus.find}"]` : "";
     const next = (same && el.querySelector(same)) || (boardPick && el.querySelector(`[data-item="${boardPick}"]`)) || el.querySelector("button");
     if (next) next.focus({ preventScroll: true });
   }
+}
+
+const letterTier = (tier) => (DB.upgrades ? DB.upgrades.tierInfo(tier) : DEFAULT_TIERS[tier] || DEFAULT_TIERS[1]);
+const letterText = ([key, , val]) => (DB.upgrades ? `${DB.upgrades.formatValue(key, val)} ${DB.upgrades.buffLabel(key)}` : `+${fmtNum(val, 2)} ${prettyName(key)}`);
+/** The word with the letters that were upgraded when it was made in their tier colors. */
+function madeNameHtml(m) {
+  const up = lettersOf(m);
+  return [...m.w].map((ch) => { const t = up[ch] && letterTier(up[ch][1]); return t ? `<span class="upg-ch" style="background:${t.color};border-color:${t.border}">${ch.toUpperCase()}</span>` : ch.toUpperCase(); }).join("");
+}
+/** Letter upgrades the picked word has, or could have had. */
+function letterLineHtml(m) {
+  if (m.start) return Object.keys(lettersNow()).some((ch) => m.w.includes(ch)) ? `<div class="b-line"><span class="small muted">Starting buildings don't get letter upgrades.</span></div>` : "";
+  const up = lettersOf(m), now = lettersNow();
+  const chips = [...new Set(m.w)].filter((ch) => up[ch] || now[ch]).map((ch) => {
+    const on = !!up[ch], v = up[ch] || now[ch], t = letterTier(v[1]);
+    return `<button type="button" class="b-up${on ? " on" : ""}" data-up="${ch}" aria-pressed="${on}"${on ? ` style="background:${t.color};border-color:${t.border}"` : ""} title="${on ? "It was made with this upgrade. Click if it wasn't" : "It was made before this upgrade. Click if it wasn't"}">${on ? "✓ " : ""}${ch.toUpperCase()}: ${escapeHtml(letterText(v))}</button>`;
+  });
+  return chips.length ? `<div class="b-line"><span class="small muted">Letters when it was made:</span>${chips.join("")}</div>` : "";
 }
 
 function boardActionsHtml(cur, isMod, rules) {
@@ -164,7 +210,7 @@ function boardActionsHtml(cur, isMod, rules) {
     button("gone", "GONE", `Destroyed or deleted in the game. It stays in your words made.${rules.back ? " Its mods come back to you on this level." : ""}`);
   }
   button("remove", "REMOVE", "Added by mistake: take the word off your list");
-  return `<div class="b-row b-actions"><b class="small">${name}</b>${acts.join("")}${hint ? `<span class="small muted">${hint}</span>` : ""}${isMod ? "" : classLine(buildingRecord(cur)) + findButtonsHtml(cur, rules)}</div>`;
+  return `<div class="b-row b-actions"><b class="small">${name}</b>${acts.join("")}${hint ? `<span class="small muted">${hint}</span>` : ""}${letterLineHtml(cur)}${isMod ? "" : classLine(buildingRecord(cur)) + findButtonsHtml(cur, rules)}</div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -228,6 +274,14 @@ function bindBoard() {
     if (b.dataset.item) return boardClick(+b.dataset.item);
     if (b.dataset.star) { const m = boardItem(+b.dataset.star); m.start = !m.start; return boardChanged(); }
     if (b.dataset.act) return boardAction(b.dataset.act);
+    if (b.dataset.up) {
+      const m = boardItem(boardPick), ch = b.dataset.up;
+      if (!m) return;
+      const up = { ...lettersOf(m) };
+      if (up[ch]) delete up[ch]; else if (lettersNow()[ch]) up[ch] = lettersNow()[ch].slice();
+      m.up = up;
+      return boardChanged();
+    }
     if (!b.dataset.back) return; // meta words: see bindMeta
     const back = boardItem(+b.dataset.back);
     if (!back) return;

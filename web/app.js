@@ -2533,6 +2533,16 @@ function upgChip(t, text, attrs = "") {
   return `<span class="upg-chip" style="background:${t.color};border-color:${t.border}"${attrs}>${escapeHtml(text)}</span>`;
 }
 
+/** Letter upgrades only reach words made after them, so say how many made words have this one, and let that be fixed at once. */
+function madeWithHtml(ch) {
+  const made = state.run.made.filter((m) => !m.gone && !m.start && m.w.includes(ch)), cur = lettersNow()[ch], have = made.filter((m) => lettersOf(m)[ch]).length;
+  if (!made.length || (!cur && !have)) return "";
+  return `<div class="row wrap gap-sm made-with"><span class="small">Words you've made with ${ch.toUpperCase()}: <b>${have} of ${made.length}</b> ${have === 1 ? "has" : "have"} this upgrade.</span>
+    ${cur ? `<button type="button" class="mini" data-made-with="${ch}:1" title="You had this upgrade before making any of them">GIVE IT TO ALL</button>` : ""}
+    ${have ? `<button type="button" class="mini ghost" data-made-with="${ch}:" title="You got this upgrade after making all of them">TAKE IT FROM ALL</button>` : ""}
+    <span class="tiny muted">Or click a word on your board to change just that one.</span></div>`;
+}
+
 function renderUpgradesDialog() {
   const cat = DB.upgrades;
   renderBonusTabs();
@@ -2580,7 +2590,7 @@ function renderUpgradesDialog() {
       return `<button type="button" class="upg-choice${active ? " active" : ""}" data-upg-set="${sel}:${key}"><span class="bold tiny">${escapeHtml(label)}</span><span class="upg-vals">${escapeHtml(vals)}</span></button>`;
     }).join("");
     picker.innerHTML = `<div class="row between wrap"><div class="row wrap">${head}</div>${cur ? `<button type="button" class="pill small-pill" data-upg-remove="${sel}">REMOVE UPGRADE</button>` : ""}</div>
-      <div class="upg-grid">${choices}</div>`;
+      <div class="upg-grid">${choices}</div>${madeWithHtml(sel.toLowerCase())}`;
   }
 
   const active = Object.keys(state.letterUpgrades).sort();
@@ -2605,6 +2615,17 @@ function bindUpgradesDialog() {
     if (letter) { state.selectedUpgradeLetter = letter.dataset.upgLetter; return renderUpgradesDialog(); }
     const set = t.closest("[data-upg-set]");
     if (set) { const [ch, key] = set.dataset.upgSet.split(":"); return setLetterUpgrade(ch, key); }
+    const mw = t.closest("[data-made-with]");
+    if (mw) {
+      const [ch, give] = mw.dataset.madeWith.split(":"), cur = lettersNow()[ch];
+      for (const m of state.run.made) {
+        if (m.gone || m.start || !m.w.includes(ch)) continue;
+        m.up = { ...lettersOf(m) };
+        if (give && cur) m.up[ch] = cur.slice(); else delete m.up[ch];
+      }
+      boardChanged();
+      return renderUpgradesDialog();
+    }
     const rm = t.closest("[data-upg-remove]");
     if (rm) return removeLetterUpgrade(rm.dataset.upgRemove);
   });
@@ -3312,6 +3333,7 @@ async function boot() {
     DB.extra = data.cursed.map((row) => new UnitRecord(unpackRow(row, data.names)));
     DB.refresh();
     applyLetterUpgrades(false);
+    if (settleLetters()) saveRun();
   } catch (err) {
     const box = $("loading");
     box.classList.add("error");

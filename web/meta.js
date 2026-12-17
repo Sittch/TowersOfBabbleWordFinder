@@ -64,8 +64,9 @@ function buildingExtras(b, plusMod = null, plusSem = null) {
   const add = (k, v) => { x.add[k] = (x.add[k] || 0) + v; }, mult = (k, v) => { x.mult[k] = (x.mult[k] || 1) * v; };
   const grant = (k, v) => { x.grant[k] = (x.grant[k] || 0) + v; };
   for (const m of plusMod && plusMod.on !== b.id ? [...mods, plusMod] : mods) {
-    const rec = DB.byWord.get(m.w);
+    const rec = m.up ? madeRecord(m) : DB.byWord.get(m.w); // a mod you're only considering gets the upgrades you have now
     if (!rec) continue;
+    if (m.up) applyRunBonuses(rec, runContext(true), null, m.up);
     x.mods++;
     x.sem += (m === plusMod && plusSem !== null ? plusSem : boardSem(m.w, b.w, true)) / 100;
     for (const [stat, op, v] of rec.deltas) {
@@ -88,13 +89,9 @@ function buildingExtras(b, plusMod = null, plusSem = null) {
 }
 /** A copy of the word's record with this building's own stats and classes, or null. */
 function buildingRecord(b, plusMod, plusSem) {
-  const rec = DB.byWord.get(b.w);
-  if (!rec || rec.kind === "MOD") return null;
-  const r = Object.assign(Object.create(Object.getPrototypeOf(rec)), rec);
-  if (r._snapshot) SNAPSHOT_FIELDS.forEach((f, i) => { r[f] = r._snapshot[i]; });
-  else r._snapshot = SNAPSHOT_FIELDS.map((f) => r[f]);
-  if (rec.hasLetterUpgrade) r.applyLetterUpgrades(DB.activeUpgrades);
-  applyRunBonuses(r, runContext(true), buildingExtras(b, plusMod, plusSem));
+  const r = madeRecord(b);
+  if (!r || r.kind === "MOD") return null;
+  applyRunBonuses(r, runContext(true), buildingExtras(b, plusMod, plusSem), lettersOf(b));
   r.classes = classesWithArmor(r, classReqScale());
   return r;
 }
@@ -131,7 +128,7 @@ function findFor() {
 function findMods(list, b) {
   const sems = DB.semanticState === "ready" ? new Map(DB.semantic.bonusesForHost(b.w)) : new Map();
   const useCls = find.cls && !isHidden("classes"), useSem = find.sem && !isHidden("semantic");
-  const key = JSON.stringify([DB.revision, DB.semanticState, b.id, b.w, modsOn(b).map((m) => m.w), metaOn(b).map((m) => m.w), state.run.relics, state.run.talentsOn && state.run.talents]);
+  const key = JSON.stringify([DB.revision, DB.semanticState, b.id, b.w, lettersOf(b), modsOn(b).map((m) => [m.w, m.up]), metaOn(b).map((m) => m.w), state.run.relics, state.run.talentsOn && state.run.talents]);
   if (findCache.key !== key) findCache = { key, got: new Map() };
   const had = useCls ? buildingRecord(b).classes : [];
   findHits = new Map();

@@ -727,3 +727,10 @@ button.used-mark:hover { background: #b71c1c; }
 
 .header, .header .brand-sub, .header .muted, .footer.muted { color: #2c3640; }
 .header .brand { color: #d94500; }
+
+/* Letter upgrades a made word has */
+.b-name .upg-ch, .b-mod .upg-ch { padding: 0 1.5px; margin: 0 0.5px; line-height: 1.25; }
+.b-up { font: inherit; font-size: 11px; font-weight: 700; min-height: 26px; padding: 0 9px; border: 1.5px dashed #8a8a8a; border-radius: 5px; background: #fff; color: var(--muted); cursor: pointer; }
+.b-up.on { border-style: solid; color: #111; }
+.made-with { margin-top: 10px; align-items: center; }
+@media (max-width: 640px) { .b-up { min-height: 32px; } }

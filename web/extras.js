@@ -125,13 +125,13 @@ const letterPts = (ch) => SCRABBLE_POINTS[ch] || 0;
 const noVowels = (w) => !/[aeiou]/.test(w);
 
 /** x: what is on one placed building (see buildingExtras), or nothing for a new one. */
-function applyRunBonuses(r, c, x = null) {
+function applyRunBonuses(r, c, x = null, letters = DB.activeUpgrades) {
   if (!r._snapshot) r._snapshot = SNAPSHOT_FIELDS.map((f) => r[f]);
   r.hasRun = true;
   r._preview = null;
   const has = (id) => c.relics.has(id), w = r.word;
   const own = (f) => r._snapshot[SNAPSHOT_FIELDS.indexOf(f)];
-  const allUpgraded = has("bling") && [...w].every((ch) => ch in DB.activeUpgrades);
+  const allUpgraded = has("bling") && [...w].every((ch) => ch in letters);
 
   if (r.kind === "MOD") {
     const basic = has("basic") && [...w].every((ch) => letterPts(ch) <= 1) ? 2.5 : 1;
