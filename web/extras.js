@@ -897,7 +897,7 @@ function renderLevelPanel() {
     const starter = levelRules().starter.length > 0, gone = exhaustedLetters();
     bar.innerHTML = `<span class="level-name">${L.word.toUpperCase()}</span><span class="small">${levelMetaHtml(L)}</span>
       ${restrictionChips(L.descs)}${gone ? `<span class="restr word">Used up: ${gone.toUpperCase().split("").join(" ")}</span>` : ""}
-      ${starter ? `<button type="button" class="pill toggle small-pill${run.starterOnly ? " on" : ""}" data-level="starter" aria-pressed="${run.starterOnly}" title="Only list buildings you may bring into this level">STARTING BUILDINGS</button>` : ""}
+      <span class="lv-break"></span>${starter ? `<button type="button" class="pill toggle small-pill${run.starterOnly ? " on" : ""}" data-level="starter" aria-pressed="${run.starterOnly}" title="Only list buildings you may bring into this level">STARTING BUILDINGS</button>` : ""}
         <button type="button" class="pill small-pill" data-level="filter" title="${run.levelFilter ? "Show words this level's restrictions don't allow, tagged BLOCKED" : "Hide words this level's restrictions don't allow"}">${run.levelFilter ? `SHOW BLOCKED${state.levelHidden ? ` (${fmtInt(state.levelHidden)})` : ""}` : "HIDE BLOCKED"}</button>${L.minors.length ? `<button type="button" class="pill toggle small-pill${questPeek ? " on" : ""}" data-level="next" aria-expanded="${questPeek}" aria-controls="quest-next" title="Spoiler: the minor quests coming up on this level">NEXT QUESTS</button>` : ""}`;
   }
   const chips = state.boosts.map((b, i) =>

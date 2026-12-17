@@ -1789,23 +1789,9 @@ function renderStatFilters() {
 }
 
 function renderBanner() {
-  const fav = $("lbl-fav-count"), cur = $("lbl-curse-count"), qst = $("lbl-quest-count");
-  if (!cleanRack(state.applied.letters).length) { fav.hidden = cur.hidden = qst.hidden = true; return; }
-  const f = state.matches.filter((r) => state.favorites.has(r.word)).length;
-  const c = state.matches.filter((r) => r.isCursed).length;
+  const fav = $("lbl-fav-count"), f = cleanRack(state.applied.letters).length ? state.matches.filter((r) => state.favorites.has(r.word)).length : 0;
   fav.hidden = f === 0;
   fav.textContent = `♥ ${fmtInt(f)} ${f === 1 ? "favorite" : "favorites"} found`;
-  cur.hidden = c === 0;
-  cur.textContent = `☠ ${fmtInt(c)} ${c === 1 ? "cursed word" : "cursed words"}`;
-  // One colored count per active word quest, in the same colors as the MAJOR / Q1 / Q2 word tags.
-  const parts = [];
-  for (const [i, q, def] of activeWordQuests()) {
-    const n = state.matches.reduce((t, r) => t + (def.test(r, q, i) ? 1 : 0), 0);
-    if (!n) continue;
-    parts.push(`<span class="qcount qt-${i}" title="${escapeHtml(`${SLOT_NAMES[i]}: ${questTitle(def, q)}`)}"><span class="qflag qt-${i}">${SLOT_TAGS[i]}</span>${fmtInt(n)} ${n === 1 ? "word" : "words"}</span>`);
-  }
-  qst.hidden = !parts.length;
-  qst.innerHTML = parts.join("");
 }
 
 function validWordFor(matches) {
@@ -2243,7 +2229,7 @@ function syncUsedControls() {
 
 function syncUpgradesButton() {
   const n = Object.values(upgradeCounts()).reduce((a, b) => a + b, 0);
-  $("btn-upgrades").innerHTML = `<span aria-hidden="true">▲</span> UPGRADES${n ? ` <span class="upg-n">${n}</span>` : ""}`;
+  $("btn-upgrades").innerHTML = `UPGRADES${n ? ` <span class="upg-n">${n}</span>` : ""}`;
 }
 
 const LETTERS_KEY = "tob-word-finder:letters";
@@ -3005,8 +2991,20 @@ function renderQuests() {
 }
 
 /** With words of several quests picked: any of them, or all of them. */
+function toggleQuestFilter(i) {
+  if (state.questFilter.has(i)) state.questFilter.delete(i); else state.questFilter.add(i);
+  savePrefs();
+  runSearch(true);
+}
+/** The MAJOR / Q1 / Q2 flags beside Results: how many words count for each quest, and a click keeps just those. */
 function renderQuestFilter() {
-  const active = new Set(activeWordQuests().map(([i]) => i)), mode = $("btn-qf-mode");
+  const quests = activeWordQuests(), active = new Set(quests.map(([i]) => i)), mode = $("btn-qf-mode"), box = $("quest-flags");
+  const had = box.contains(document.activeElement) ? document.activeElement.dataset.qf : null;
+  box.innerHTML = quests.map(([i, q, def]) => {
+    const n = state.questCounts[i] || 0, on = state.questFilter.has(i);
+    return `<button type="button" class="qf-flag qf-${i}${on ? " on" : ""}" data-qf="${i}" aria-pressed="${on}" title="${escapeHtml(`${SLOT_NAMES[i]}: ${questTitle(def, q)}. ${on ? "Click to show all words again" : "Click to show only these words"}`)}"${n || on ? "" : " disabled"}><span class="qflag qt-${i}">${SLOT_TAGS[i]}</span>${fmtInt(n)}</button>`;
+  }).join("");
+  if (had) { const b = box.querySelector(`[data-qf="${had}"]`); if (b) b.focus({ preventScroll: true }); }
   mode.hidden = [...state.questFilter].filter((i) => active.has(i)).length < 2;
   mode.textContent = state.questAll ? "ALL PICKED QUESTS" : "ANY PICKED QUEST";
   mode.title = state.questAll ? "Words that count for every picked quest. Click for any of them." : "Words that count for any picked quest. Click for words that count for all of them.";
@@ -3112,12 +3110,7 @@ function bindQuestEvents() {
       return;
     }
     const flag = e.target.closest("[data-qf]");
-    if (flag) {
-      if (state.questFilter.has(i)) state.questFilter.delete(i); else state.questFilter.add(i);
-      savePrefs();
-      runSearch(true);
-      return;
-    }
+    if (flag) return toggleQuestFilter(i);
     const pick = e.target.closest("[data-q-pick]");
     if (pick) {
       const q = state.quests[i];
@@ -3176,6 +3169,7 @@ function bindQuestEvents() {
     const b = GLOBAL_BUFF_BY_KEY[e.target.value];
     if (b) $("boost-val").value = b[2];
   });
+  $("quest-flags").addEventListener("click", (e) => { const b = e.target.closest("[data-qf]"); if (b) toggleQuestFilter(+b.dataset.qf); });
   $("btn-qf-mode").addEventListener("click", () => { state.questAll = !state.questAll; savePrefs(); runSearch(true); });
   $("btn-quest-reset").addEventListener("click", () => startLevel(null));
   $("chk-nl-warn").addEventListener("change", (e) => { state.skipLevelWarning = !e.target.checked; savePrefs(); });

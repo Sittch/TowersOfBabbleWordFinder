@@ -41,7 +41,7 @@
         <button type="button" id="btn-quest-reset" class="pill big" title="Clear your letters, words made, quests, and upgrades for a new level">NEW LEVEL</button>
       </div>
       <div class="upg-bar">
-        <button type="button" id="btn-upgrades" class="upg-btn" title="Letter upgrades, harvest, relics, quest rewards, and talents"><span aria-hidden="true">▲</span> UPGRADES</button>
+        <button type="button" id="btn-upgrades" class="upg-btn" title="Letter upgrades, harvest, relics, quest rewards, and talents">UPGRADES</button>
         <div id="quest-boosts" class="quest-boosts"></div>
       </div>
       <div id="quest-slots" class="quest-slots"></div>
@@ -60,8 +60,6 @@
         <div class="row label-row">
           <label for="inp-letters" class="field-lbl">Available letters</label>
           <span id="lbl-fav-count" class="small bold fav-count" hidden></span>
-          <span id="lbl-curse-count" class="small bold curse-count" hidden></span>
-          <span id="lbl-quest-count" class="small bold quest-count" hidden></span>
           <span id="lbl-letter-count" class="small muted push-right">0 letters (browsing all)</span>
         </div>
         <div class="row nowrap">
@@ -110,7 +108,7 @@
 
     <section class="panel results-panel" id="results-panel" hidden>
       <div class="row between wrap">
-        <span class="row wrap gap-sm"><span class="field-lbl">Results</span><span id="lbl-result-count" class="small bold muted">0 words found</span><button type="button" id="find-note" class="mini" title="Show all words again" hidden></button><button type="button" id="btn-qf-mode" class="mini res-mode" hidden></button></span>
+        <span class="row wrap gap-sm"><span class="field-lbl">Results</span><span id="lbl-result-count" class="small bold muted">0 words found</span><button type="button" id="find-note" class="mini" title="Show all words again" hidden></button><span id="quest-flags" class="row wrap gap-sm" role="group" aria-label="Only words for a quest"></span><button type="button" id="btn-qf-mode" class="mini res-mode" hidden></button></span>
         <span class="row wrap gap-sm"><label class="field-lbl" for="sel-sort">Sort by</label>
           <select id="sel-sort" class="text-input select" title="Value sorts by word value, or by the selected stat chips">
             <option value="value">Value</option>
@@ -254,7 +252,7 @@
       <details class="help-sec"><summary>Levels and quests</summary><dl>
         <dt>Level select</dt><dd>Search every level by word, difficulty, stats, word shape, quest, faction, or map type, and by restrictions it must have or must not have. Selecting one hides the words it blocks, applies any changed base stats, and fills in its quests.</dd>
         <dt>Show blocked</dt><dd>Lists the words the level blocks too, with a tag on each. Press it again to hide them. Limits on your tiles, such as one vowel per wave, only filter while no letters are entered.</dd>
-        <dt>Quests</dt><dd>Level select fills these in, or choose them yourself. <b>✓ DONE</b> adds the reward and, on a selected level, brings up the next minor quest. <b>SHOW</b> keeps just the words for that quest. With two or more on, switch between <i>ANY</i> and <i>ALL</i> beside Results. Click a quest's name to change it or read its details.</dd>
+        <dt>Quests</dt><dd>Level select fills these in, or choose them yourself. <b>✓ DONE</b> adds the reward and, on a selected level, brings up the next minor quest. <b>SHOW</b>, or the quest's flag beside Results, keeps just the words for that quest. With two or more on, switch between <i>ANY</i> and <i>ALL</i> beside Results. Click a quest's name to change it or read its details.</dd>
         <dt>Mystery word</dt><dd>Type part of the definition the game shows, then click the matching word.</dd>
         <dt>Words made</dt><dd>Words from this level only. It never includes words from your game save.</dd>
         <dt>Buildings, mods</dt><dd>Click a mod, then a building, to put it there. Full buildings and placed mods stop showing up in semantic matches, and <b>Fully modded</b> and <b>3 of a kind</b> count themselves. Click a building to mark it as gone or give it a third slot.</dd>
