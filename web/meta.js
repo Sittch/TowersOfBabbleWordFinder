@@ -172,70 +172,20 @@ function syncFind() {
 // ---------------------------------------------------------------------------
 // Spelling one: the Words made box in META mode
 // ---------------------------------------------------------------------------
-let spell = null; // null, or [{ ch, id }] with id 0 where no building fits
+let spell = null; // null, or [{ ch, id }] in the order the buildings were clicked
 let metaPick = 0;
 
 const initial = (b) => b.w[0];
 const metaText = () => spell.map((s) => s.ch).join("");
 /** Buildings that can still join a meta word: each can be in one row and one column. */
-const metaFree = () => { const n = new Map(); for (const m of liveMeta()) for (const id of m.on) n.set(id, (n.get(id) || 0) + 1); return boardBuildings().filter((b) => (n.get(b.id) || 0) < 2).sort((a, b) => (n.get(a.id) || 0) - (n.get(b.id) || 0) || a.id - b.id); };
+const metaFree = () => { const n = new Map(); for (const m of liveMeta()) for (const id of m.on) n.set(id, (n.get(id) || 0) + 1); return boardBuildings().filter((b) => (n.get(b.id) || 0) < 2); };
 
-/** Buildings for each letter of text, sharing at most one with any meta word already made; null when there are none.
-    keep: ids to leave where they are. */
-function seat(text, free, lines, keep = []) {
-  const ids = [], used = new Set(), hits = lines.map(() => 0);
-  let steps = 2000; // plenty for a board; stops a hopeless search early
-  const next = (i) => {
-    if (i === text.length) return true;
-    for (const b of free) {
-      if (b.w[0] !== text[i] || used.has(b.id) || (keep[i] && keep[i] !== b.id)) continue;
-      if (--steps < 0) return false;
-      const on = lines.flatMap((l, k) => (l.has(b.id) ? [k] : []));
-      if (on.some((k) => hits[k])) continue;
-      used.add(b.id); ids.push(b.id); for (const k of on) hits[k]++;
-      if (next(i + 1)) return true;
-      used.delete(b.id); ids.pop(); for (const k of on) hits[k]--;
-    }
-    return false;
-  };
-  return next(0) ? ids : null;
-}
-const metaLines = () => liveMeta().map((m) => new Set(m.on));
-/** Give each typed letter a building, keeping the ones already chosen where possible. */
-function spellWith(text) {
-  const free = metaFree(), lines = metaLines(), old = spell || [];
-  const keep = [...text].map((ch, i) => (old[i] && old[i].ch === ch && free.some((b) => b.id === old[i].id) ? old[i].id : 0));
-  const ids = seat(text, free, lines, keep) || seat(text, free, lines);
-  if (ids) { spell = ids.map((id, i) => ({ ch: text[i], id })); return; }
-  // It can't be done: fill what fits, so the reason can be shown.
-  const taken = new Set();
-  spell = [...text].map((ch) => {
-    const b = free.find((x) => initial(x) === ch && !taken.has(x.id));
-    if (b) taken.add(b.id);
-    return { ch, id: b ? b.id : 0 };
-  });
-}
-/** Words your buildings can spell that start with what is typed, longest first; up to max + 1 of them. */
-function metaIdeas(text, max) {
-  const have = new Uint8Array(26);
-  let mask = 0, total = 0;
-  const free = metaFree(), lines = metaLines(), out = [];
-  for (const b of free) { const o = initial(b).charCodeAt(0) - 97; have[o]++; mask |= 1 << o; total++; }
-  const done = new Set(liveMeta().map((m) => m.w));
-  const list = DB.units.filter((r) => r.length >= META_MIN && r.length <= total && !(r.mask & ~mask) && r.word.startsWith(text) && r.word !== text
-    && !done.has(r.word) && r.counts.every((n, i) => n <= have[i]))
-    .sort((a, b) => b.length - a.length || b.wordValue - a.wordValue || cmpStr(a.word, b.word));
-  for (const r of list) if (seat(r.word, free, lines) && out.push(r) > max) break;
-  return out;
-}
 /** Why the spelled word can't be added, or "". */
 function spellProblem() {
-  const text = metaText(), miss = [...new Set(spell.filter((s) => !s.id).map((s) => s.ch.toUpperCase()))];
-  if (miss.length) return `No free building starts with ${miss.join(" or ")}`;
-  if (text.length < META_MIN) return "";
-  if (!DB.byWord.has(text)) return `${text.toUpperCase()} isn't in the word list`;
+  const text = metaText();
   const ids = new Set(spell.map((s) => s.id)), clash = liveMeta().find((m) => m.on.filter((id) => ids.has(id)).length > 1);
-  return clash ? `This needs two buildings from ${clash.w.toUpperCase()}. A row and a column can share only one` : "";
+  return clash ? `This uses two buildings from ${clash.w.toUpperCase()}. A row and a column can share only one`
+    : text.length >= META_MIN && !DB.byWord.has(text) ? `${text.toUpperCase()} isn't a word yet` : "";
 }
 const spellReady = () => spell.length >= META_MIN && !spellProblem();
 
@@ -244,26 +194,24 @@ function setSpell(on) {
   boardPick = metaPick = 0;
   $("inp-made").value = "";
   renderBoard();
-  syncMetaMode();
-  $("inp-made").focus();
+  if (!on) $("inp-made").focus();
 }
 function syncMetaMode() {
   const can = boardBuildings().length > 0;
   if (!can) spell = null;
   $("made-mode").hidden = !can;
   for (const b of $("made-mode").children) { const on = (b.dataset.mode === "meta") === !!spell; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }
-  $("inp-made").placeholder = spell ? "Type or click buildings…" : "Add by hand…";
-  $("inp-made").setAttribute("aria-label", spell ? "Spell a meta word with your buildings' first letters" : "Add words made on this level");
+  $("inp-made").placeholder = spell ? "Click buildings…" : "Add by hand…";
+  $("inp-made").setAttribute("aria-label", spell ? "Meta word spelled so far" : "Add words made on this level");
+  $("inp-made").readOnly = !!spell;
   $("btn-made-add").disabled = !!spell && !spellReady();
 }
 function spellClick(b) {
   const at = spell.findIndex((s) => s.id === b.id);
   if (at >= 0) spell.splice(at, 1);
-  else {
-    if (!metaFree().includes(b)) return toast(`${b.w.toUpperCase()} is already in two meta words, one across and one down`, "err");
-    const gap = spell.find((s) => !s.id && s.ch === initial(b));
-    if (gap) gap.id = b.id; else spell.push({ ch: initial(b), id: b.id });
-  }
+  else if (metaFree().includes(b)) spell.push({ ch: initial(b), id: b.id });
+  else return toast(`${b.w.toUpperCase()} is already in two meta words, one across and one down`, "err");
+  metaPick = 0;
   $("inp-made").value = metaText();
   renderBoard();
 }
@@ -272,7 +220,7 @@ function addMeta() {
   if (why || !spellReady()) return toast(why || "Meta words need 3 or more buildings", "err");
   const list = state.run.meta, w = metaText();
   list.push({ id: list.reduce((n, m) => Math.max(n, m.id), 0) + 1, w, on: spell.map((s) => s.id) });
-  spell = null;
+  spell = []; // stay ready for the next one
   metaPick = 0;
   $("inp-made").value = "";
   boardChanged();
@@ -315,29 +263,21 @@ function metaActionsHtml() {
   return `<div class="b-row b-actions"><b class="small">${m.w.toUpperCase()}</b><button type="button" class="mini ghost" data-unmeta="${m.id}">REMOVE</button><span class="small muted">${names}</span><span class="small">${line}</span></div>`;
 }
 function spellHtml() {
-  const text = metaText(), why = spellProblem(), ideas = why ? [] : metaIdeas(text, 8), ready = spellReady();
-  const bits = [];
-  if (why) bits.push(`<span class="small b-why">${escapeHtml(why)}</span>`);
-  if (ready) bits.push(`<span class="small"><b>${text.toUpperCase()}</b> gives each building ${escapeHtml(givesText(text))}</span>`);
-  if (ideas.length) bits.push(`<span class="small muted">${ready ? "Or:" : "You can spell:"}</span>${ideas.slice(0, 8).map((r) => `<button type="button" class="b-idea" data-idea="${r.word}" title="${escapeHtml(`Each building gets ${givesText(r.word)}`)}">${r.upper}</button>`).join("")}${ideas.length > 8 ? `<span class="small muted">and more</span>` : ""}`);
-  else if (!why && !ready) bits.push(`<span class="small muted">${text ? "No longer word starts this way." : "Your buildings' first letters don't spell a word yet."}</span>`);
-  return `<div class="b-row b-actions">${bits.join("")}</div>`;
+  const text = metaText(), why = spellProblem();
+  const line = !spell.length ? `<span class="small muted">Click buildings in the order they stand on the map.</span>`
+    : why ? `<span class="small ${why.endsWith("yet") ? "muted" : "b-why"}">${escapeHtml(why)}</span>`
+    : spellReady() ? `<span class="small"><b>${text.toUpperCase()}</b> gives each building ${escapeHtml(givesText(text))}</span>`
+    : `<span class="small muted">Click a building again to take it out.</span>`;
+  return `<div class="b-row b-actions">${line}</div>`;
 }
 
 function bindMeta() {
   $("find-note").addEventListener("click", () => { find.cls = find.sem = false; renderBoard(); });
   $("made-mode").addEventListener("click", (e) => { const b = e.target.closest("[data-mode]"); if (b && (b.dataset.mode === "meta") !== !!spell) setSpell(!spell); });
-  $("inp-made").addEventListener("input", () => {
-    if (!spell) return;
-    spellWith($("inp-made").value.toLowerCase().replace(/[^a-z]/g, ""));
-    renderBoard();
-  });
-  $("inp-made").addEventListener("keydown", (e) => { if (e.key === "Escape" && spell) { e.preventDefault(); setSpell(false); } });
   $("board").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-meta], [data-unmeta], [data-idea], [data-find]");
+    const b = e.target.closest("[data-meta], [data-unmeta], [data-find]");
     if (!b) return;
     if (b.dataset.find) { find[b.dataset.find] = !find[b.dataset.find]; return renderBoard(); }
-    if (b.dataset.idea) { $("inp-made").value = b.dataset.idea; spellWith(b.dataset.idea); renderBoard(); return $("inp-made").focus(); }
     if (b.dataset.unmeta) { state.run.meta = state.run.meta.filter((m) => m.id !== +b.dataset.unmeta); metaPick = 0; return boardChanged(); }
     metaPick = metaPick === +b.dataset.meta ? 0 : +b.dataset.meta;
     boardPick = 0;

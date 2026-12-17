@@ -2206,8 +2206,10 @@ function syncUpgradesButton() {
   $("btn-upgrades").textContent = n ? `UPGRADES (${n})` : "UPGRADES";
 }
 
+const LETTERS_KEY = "tob-word-finder:letters";
 function updateLetterCount() {
   const n = cleanRack($("inp-letters").value).length;
+  try { localStorage.setItem(LETTERS_KEY, $("inp-letters").value); } catch { /* ignore */ }
   $("lbl-letter-count").textContent = n === 0 ? "0 letters (browsing all)" : n === 1 ? "1 letter" : `${n} letters`;
 }
 
@@ -3271,6 +3273,9 @@ async function boot() {
   $("controls").hidden = false;
   $("quest-panel").hidden = false;
   $("results-panel").hidden = false;
+  // Pick up the letters from last time.
+  try { $("inp-letters").value = localStorage.getItem(LETTERS_KEY) ?? $("inp-letters").value; } catch { /* ignore */ }
+  updateLetterCount();
   state.applied = formSnapshot();
   runSearch(true);
   if (state.run.made.length) refreshSemantic();

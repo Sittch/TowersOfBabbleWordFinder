@@ -103,23 +103,24 @@ function renderBoard() {
   const cross = state.run.meta.find((m) => m.id === metaPick), free = spell ? new Set(metaFree()) : null;
 
   const pct = (n) => (n ? `<span class="b-pct">⚭ +${n}%</span>` : "");
-  const modBtn = (m, bonus, glow) => `<button type="button" class="b-mod${m.id === boardPick ? " picked" : ""}${glow ? " fits" : ""}" data-item="${m.id}" aria-pressed="${m.id === boardPick}">${m.w.toUpperCase()}${pct(bonus)}</button>`;
+  const modBtn = (m, bonus, glow, tip = "") => `<button type="button"${tip ? ` title="${tip}"` : ""} class="b-mod${m.id === boardPick ? " picked" : ""}${glow ? " fits" : ""}" data-item="${m.id}" aria-pressed="${m.id === boardPick}">${m.w.toUpperCase()}${pct(bonus)}</button>`;
   const cards = builds.map((b) => {
     const rec = DB.byWord.get(b.w), on = modsOn(b), open = freeSlots(b, rules), name = b.w.toUpperCase();
     const fits = curMod && curMod.on !== b.id && open, bonus = fits ? boardSem(curMod.w, b.w) : 0;
     const empty = Array.from({ length: open }, (_, i) => `<button type="button" class="b-slot" data-item="${b.id}" aria-label="Empty mod slot on ${name}">${fits && !i ? (bonus ? pct(bonus) : "+") : ""}</button>`).join("");
     if (spell) {
       const at = spell.findIndex((s) => s.id === b.id);
-      return `<button type="button" class="b-card b-letter c-${rec ? rec.meta.cls : "tower"}${at >= 0 ? " picked" : free.has(b) ? "" : " dim"}" data-item="${b.id}" aria-pressed="${at >= 0}"><b>${name[0]}</b>${name.slice(1)}${at >= 0 ? `<span class="b-at">${at + 1}</span>` : ""}</button>`;
+      return `<button type="button" class="b-card b-letter c-${rec ? rec.meta.cls : "tower"}${cross ? (cross.on.includes(b.id) ? " inmeta" : " dim") : at >= 0 ? " picked" : free.has(b) ? "" : " dim"}" data-item="${b.id}" aria-pressed="${at >= 0}"><b>${name[0]}</b>${name.slice(1)}${at >= 0 ? `<span class="b-at">${at + 1}</span>` : ""}</button>`;
     }
     const star = b.start || rules.startOne ? `<button type="button" class="b-star${b.start ? " on" : ""}" data-star="${b.id}" aria-pressed="${b.start}" aria-label="${name} is a starting building" title="${b.start ? "Starting building" : "Mark as a starting building"}${rules.startOne ? (isTowerWord(b.w) ? ": starting towers hold one mod on this level" : ": harvesters keep both mod slots") : ""}">${b.start ? "★" : "☆"}</button>` : "";
     const own = buildingRecord(b), then = fits ? buildingRecord(b, curMod) : null;
     const cls = `b-card c-${rec ? rec.meta.cls : "tower"}${b.id === boardPick ? " picked" : ""}${fits ? " fits" : ""}${bonus ? " bonus" : ""}${curMod && !fits && curMod.on !== b.id ? " dim" : ""}${open ? "" : " full"}${cross ? (cross.on.includes(b.id) ? " inmeta" : " dim") : ""}`;
-    return `<div class="${cls}">${star}<button type="button" class="b-name" data-item="${b.id}" aria-pressed="${b.id === boardPick}">${name}</button>${classPips(own, then)}${on.map((m) => modBtn(m, boardSem(m.w, b.w))).join("")}${empty}</div>`;
+    return `<div class="${cls}">${star}<button type="button" class="b-name" data-item="${b.id}" aria-pressed="${b.id === boardPick}">${name}</button>${classPips(own, then)}${on.map((m) => { const n = boardSem(m.w, b.w); return modBtn(m, 0, false, n ? `Semantic bonus with ${name}: +${n}%` : ""); }).join("")}${empty}</div>`;
   }).join("");
   const canAdd = curB && freeSlots(curB, rules) > 0;
   el.innerHTML = `${builds.length ? `<div class="b-row"><span class="field-lbl">Buildings</span>${cards}</div>${!spell && rules.startOne && !builds.some((b) => b.start) ? `<div class="small b-hint">Click ☆ on the buildings you started with. Starting towers hold one mod on this level; harvesters still hold two.</div>` : ""}` : ""}
-    ${spell ? spellHtml() : metaRowHtml()}
+    ${metaRowHtml()}
+    ${spell && !cross ? spellHtml() : ""}
     ${loose.length && !spell ? `<div class="b-row"><span class="field-lbl">Unplaced mods</span>${loose.map((m) => modBtn(m, canAdd ? boardSem(m.w, curB.w) : 0, canAdd)).join("")}</div>` : ""}
     ${cur ? boardActionsHtml(cur, !!curMod, rules) : metaActionsHtml()}
     ${gone.length ? `<div class="b-row tiny muted"><span>Gone:</span>${gone.map((m) => `<button type="button" class="linkish" data-back="${m.id}" title="Put ${m.w.toUpperCase()} back on the board">${m.w.toUpperCase()}</button>`).join("")}</div>` : ""}`;
@@ -139,7 +140,8 @@ function boardActionsHtml(cur, isMod, rules) {
   let hint = "";
   if (isMod) {
     const room = boardBuildings().some((b) => b.id !== cur.on && freeSlots(b, rules));
-    hint = room ? `Click a building to put ${name} on it.` : "No building has a free mod slot.";
+    const host = cur.on && boardItem(cur.on), n = host ? boardSem(cur.w, host.w) : 0;
+    hint = (n ? `Semantic bonus with ${host.w.toUpperCase()}: +${n}%. ` : "") + (room ? `Click a building to put ${name} on it.` : "No building has a free mod slot.");
     if (cur.on) button("unplace", "TAKE OFF", "Move it back to your unplaced mods");
   } else {
     if (freeSlots(cur, rules)) hint = looseMods().length ? `Click a mod to put it on ${name}.` : "";
