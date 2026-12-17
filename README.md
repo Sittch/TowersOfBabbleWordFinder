@@ -25,15 +25,28 @@ A word finder for [Towers of Babble](https://store.steampowered.com/app/4984400/
 
 ## Differences from Mootzfeldt's app
 
+Both have the word search and its filters, word combinations that use every letter, letter upgrades, semantic bonuses, favorites, used words from your game save, and quest tracking. As of December 2026, these are different:
+
 ### Only in the web version
 - Runs in the browser, with nothing to install
+- Level Select, with each level's restrictions applied to your results and its quests filled in, in the order the game gives them
+- Starting letters and relic offers on Void levels
+- Relics, harvest upgrades, permanent talents, and communal talents
+- Letter upgrades that only count for words made after you took them, as in the game
+- Secret classes, including the ones a word reaches with your upgrades, mods, and meta words
+- The words you've made on a level: which mods are on which buildings, the meta words they spell, and room to plan new buildings
+- Semantic bonuses from the game's second set of word data, and a filter for words that match ones you've made
+- Building limit and tower-to-harvester warnings
+- Filters for mods that add to a stat or multiply it, and for words that count towards a single quest
+- Choose which details to show, to avoid spoilers
 
 ### Only in Mootzfeldt's app
 - Link the game folder to load the word data straight from the game files, so it stays current when the game updates
+- Runs on your computer without an internet connection
 
 ## Updating the game data
 
-`web/tools/extract/extract_game_data.ps1` (Windows PowerShell) rebuilds the level and second semantic data from an installed copy of the game, which it only reads:
+[`web/tools/extract/extract_game_data.ps1`](https://github.com/Sittch/TowersOfBabbleWordFinder/blob/main/web/tools/extract/extract_game_data.ps1) (Windows PowerShell) on the `main` branch rebuilds the level and second semantic data from an installed copy of the game, which it only reads:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File web/tools/extract/extract_game_data.ps1 -Game "<game folder>"
