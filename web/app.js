@@ -644,14 +644,14 @@ class UnitRecord {
   }
 
   /** Apply in-game letter upgrade bonuses (including duplicate letters) to this unit's stats. */
-  applyLetterUpgrades(active) {
+  applyLetterUpgrades(active, entries = Object.entries(active)) {
     if (!this._snapshot) this._snapshot = SNAPSHOT_FIELDS.map((f) => this[f]);
     let [damage, range, attackSpeed, aps, dps, health, armor, hAmt, hInt, hSpd, hRate, hRange,
       specials, deltas, baseTags, pos] = this._snapshot;
 
     let lbDmg = 0, lbRng = 0, lbArm = 0, lbHp = 0, lbSpd = 0, lbHamt = 0, lbHred = 0;
     const lbSpecials = new Map();
-    for (const [ch, [bkey, , val]] of Object.entries(active)) {
+    for (const [ch, [bkey, , val]] of entries) {
       const cnt = this.counts[ch.charCodeAt(0) - 97];
       if (!cnt) continue;
       const total = val * cnt;
@@ -1330,9 +1330,16 @@ const DB = {
     this.activeUpgrades = clean;
     let upgMask = 0;
     for (const ch of Object.keys(clean)) upgMask |= 1 << (ch.charCodeAt(0) - 97);
-    const ctx = runContext(), reqScale = classReqScale();
+    const ctx = runContext(), reqScale = classReqScale(), run = state.run;
+    // Only words with a letter that changed need redoing, unless something that affects every word did.
+    const entries = Object.entries(clean), rest = JSON.stringify([state.boosts, run.harvest, run.relics, run.talentsOn && run.talents, run.level && levelRules().base]);
+    const last = this._applied, same = last && last.units === this.units && last.rest === rest;
+    let changed = 0;
+    if (same) for (const ch of "abcdefghijklmnopqrstuvwxyz") if (String(last.clean[ch] || "") !== String(clean[ch] || "")) changed |= 1 << (ch.charCodeAt(0) - 97);
+    this._applied = { units: this.units, rest, clean };
     for (const r of this.units) {
-      if (upgMask && r.mask & upgMask) r.applyLetterUpgrades(clean);
+      if (same && !(r.mask & changed)) continue;
+      if (upgMask && r.mask & upgMask) r.applyLetterUpgrades(clean, entries);
       else if (r.hasLetterUpgrade || r.hasRun) r.resetLetterUpgrades();
       finishUnit(r, ctx, reqScale);
     }
@@ -1482,7 +1489,7 @@ function savePrefs() {
     kinds: [...state.kinds], sortMode: state.sortMode, descending: state.descending,
     groupByLength: state.groupByLength, includeTwo: state.includeTwo, useBlacklist: DB.useBlacklist,
     effectAny: state.effectAny,
-    questFilter: [...state.questFilter], questAll: state.questAll, questCollapsed: state.questCollapsed, skipLevelWarning: state.skipLevelWarning,
+    questFilter: [...state.questFilter], questAll: state.questAll, questCollapsed: state.questCollapsed, advanced: $("advanced").open, skipLevelWarning: state.skipLevelWarning,
   });
 }
 
@@ -1626,15 +1633,16 @@ function runSearch(reset = true) {
   }
 
   const baseSort = state.sortMode !== "value" ? state.sortMode : state.sortBy === "combined_stats" ? "points" : state.sortBy;
-  const forB = findFor(); // finding mods for one building
+  const forB = findFor(), plan = forB ? null : planFor(); // finding mods for one building, or a building for a planned meta word
   let base = DB.search({
-    ...q, effect: forB ? "" : q.effect, favoritesOnly: state.favoritesOnly, favorites: state.favorites,
+    ...q, effect: forB || plan ? "" : q.effect, favoritesOnly: state.favoritesOnly, favorites: state.favorites,
     usedOnly: state.usedOnly, hideUsed: state.hideUsed, usedWords: state.usedWords,
-    kinds: forB ? new Set(["MOD"]) : q.effect ? new Set(["HARVESTER"]) : state.kinds, includeTwo: state.includeTwo,
+    kinds: forB ? new Set(["MOD"]) : plan ? new Set(["TOWER", "HARVESTER"]) : q.effect ? new Set(["HARVESTER"]) : state.kinds, includeTwo: state.includeTwo,
   });
 
   base = applyLevelFilters(base, !hasRack);
   if (forB) base = findMods(base, forB);
+  if (plan) base = base.filter((r) => r.word[0] === plan.ch);
 
   // Quests: count words per active quest; the "Only show" buttons keep words for the picked quests.
   state.baseWords = new Set(base.map((r) => r.word));
@@ -2203,7 +2211,7 @@ function syncUsedControls() {
 
 function syncUpgradesButton() {
   const n = Object.values(upgradeCounts()).reduce((a, b) => a + b, 0);
-  $("btn-upgrades").textContent = n ? `UPGRADES (${n})` : "UPGRADES";
+  $("btn-upgrades").innerHTML = `<span aria-hidden="true">▲</span> UPGRADES${n ? ` <span class="upg-n">${n}</span>` : ""}`;
 }
 
 const LETTERS_KEY = "tob-word-finder:letters";
@@ -2213,7 +2221,17 @@ function updateLetterCount() {
   $("lbl-letter-count").textContent = n === 0 ? "0 letters (browsing all)" : n === 1 ? "1 letter" : `${n} letters`;
 }
 
+/** With Advanced closed, say which of its filters are on. */
+function syncAdvanced() {
+  const on = [["inp-contains", "Contains"], ["inp-starts", "Starts"], ["inp-ends", "Ends"]].filter(([id]) => $(id).value.trim()).map(([id, name]) => `${name} ${$(id).value.trim().toUpperCase()}`);
+  const [lo, hi] = lengthRange();
+  if (lo !== null || hi !== null) on.push(lo === hi ? `${lo} letters` : `${lo ?? "Any"} to ${hi ?? "any"} letters`);
+  $("lbl-advanced").textContent = on.length ? on.join(" · ") : "Contains, starts, ends, length";
+  $("lbl-advanced").classList.toggle("active", on.length > 0);
+}
+
 function updatePending() {
+  syncAdvanced();
   $("lbl-pending").hidden = sameQuery(formSnapshot(), state.applied) || !DB.units.length;
 }
 
@@ -2421,10 +2439,23 @@ function groupMore(key) {
 // ---------------------------------------------------------------------------
 // Letter upgrades dialog
 // ---------------------------------------------------------------------------
+/** Recalculating every word and searching again takes a moment, so while the upgrades dialog is open it waits until it closes. */
+let statsLate = null; // the letter upgrades to apply then
+const upgradesOpen = () => $("dlg-upgrades").open;
+function recomputeStats(letters) {
+  if (upgradesOpen()) statsLate = letters; else { statsLate = null; DB.applyLetterUpgrades(letters); }
+}
+function finishUpgrades() {
+  if (!statsLate) return;
+  DB.applyLetterUpgrades(statsLate);
+  statsLate = null;
+  renderQuests();
+  runSearch(false);
+}
 function applyLetterUpgrades(refresh = true) {
   const cat = DB.upgrades;
   if (!cat) {
-    DB.applyLetterUpgrades({});
+    recomputeStats({});
   } else {
     const valid = {};
     for (const [ch, sel] of Object.entries(state.letterUpgrades)) {
@@ -2436,11 +2467,11 @@ function applyLetterUpgrades(refresh = true) {
       if (cat.value(ch, bkey, use) !== null) valid[ch] = [bkey, use];
     }
     state.letterUpgrades = valid;
-    DB.applyLetterUpgrades(cat.resolve(valid));
+    recomputeStats(cat.resolve(valid));
   }
   saveUpgrades();
   syncUpgradesButton();
-  if (refresh) runSearch(false);
+  if (refresh && !upgradesOpen()) runSearch(false);
 }
 
 function setLetterUpgrade(ch, bkey) {
@@ -2547,6 +2578,7 @@ function renderUpgradesDialog() {
 function bindUpgradesDialog() {
   $("upg-legend").innerHTML = [1, 2, 3].map((t) => upgChip(DEFAULT_TIERS[t], DEFAULT_TIERS[t].name)).join("");
   $("btn-upgrades").addEventListener("click", () => openUpgrades());
+  $("dlg-upgrades").addEventListener("close", () => setTimeout(finishUpgrades, 30)); // let the dialog disappear first
   $("btn-upg-clear").addEventListener("click", clearUpgradeTab);
   $("dlg-upgrades").addEventListener("click", (e) => {
     const t = e.target;
@@ -3116,8 +3148,10 @@ function bindEvents() {
   bindBoard();
   $("search-form").addEventListener("submit", (e) => { e.preventDefault(); applyForm(); });
   $("btn-reset").addEventListener("click", resetAll);
+  $("advanced").open = prefs.advanced === true;
+  $("advanced").addEventListener("toggle", savePrefs);
 
-  $("inp-letters").addEventListener("input", () => { updateLetterCount(); updatePending(); });
+  $("inp-letters").addEventListener("input", () => { updateLetterCount(); updatePending(); if (spell) renderBoard(); });
   for (const id of ["inp-contains", "inp-starts", "inp-ends"]) $(id).addEventListener("input", updatePending);
   for (const id of ["sel-length-min", "sel-length-max"]) $(id).addEventListener("change", () => {
     [state.applied.minLen, state.applied.maxLen] = lengthRange();

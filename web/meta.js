@@ -4,18 +4,20 @@
    or column (top to bottom), following the game's MetaWords.CollectRun. Every building in it gets 50% of
    what the word itself is better at than a plain building (MetaWords.MakeSource).
 
-   state.run.meta = [{ id, w, on: [building ids, in letter order] }] */
+   state.run.meta = [{ id, w, on: [building ids, in letter order] }]; an id of 0 is a building you plan to make */
 
 const META_MIN = 3;
 function readMeta(raw, made) {
   const ids = new Set(made.map((m) => m.id)), out = [];
   for (const m of Array.isArray(raw) ? raw : []) {
     if (!m || typeof m.w !== "string" || !/^[a-z]{3,}$/.test(m.w) || !Array.isArray(m.on) || m.on.length !== m.w.length) continue;
-    if (m.on.every((id) => ids.has(id)) && new Set(m.on).size === m.on.length) out.push({ id: out.length + 1, w: m.w, on: m.on.slice() });
+    const real = m.on.filter((id) => id !== 0);
+    if (real.every((id) => ids.has(id)) && new Set(real).size === real.length) out.push({ id: out.length + 1, w: m.w, on: m.on.slice() });
   }
   return out;
 }
 const metaWhole = (m) => m.on.every((id) => { const b = boardItem(id); return b && !b.gone; });
+const metaPlanned = (m) => m.on.includes(0);
 const liveMeta = () => state.run.meta.filter(metaWhole);
 const metaOn = (b) => liveMeta().filter((m) => m.on.includes(b.id));
 /** What one line of buildings counts as: MIRRORED also reads it backwards. */
@@ -161,8 +163,10 @@ function findButtonsHtml(b, rules) {
 function syncFind() {
   const cur = boardItem(boardPick);
   if (!cur || isModWord(cur.w)) find.cls = find.sem = false;
-  const b = findFor(), key = b ? `${b.id} ${find.cls} ${find.sem}` : "", note = $("find-note");
-  note.hidden = !b;
+  if (seek && !planFor()) seek = null;
+  const b = findFor(), p = b ? null : planFor(), key = b ? `${b.id} ${find.cls} ${find.sem}` : p ? `plan ${p.m.id} ${p.at}` : "", note = $("find-note");
+  note.hidden = !b && !p;
+  if (p) note.textContent = `${p.ch.toUpperCase()} buildings for ${p.m.w.toUpperCase()} ✕`;
   if (b) note.textContent = `Mods for ${b.w.toUpperCase()} ✕`;
   if (key === findKey) return;
   findKey = key;
@@ -172,7 +176,7 @@ function syncFind() {
 // ---------------------------------------------------------------------------
 // Spelling one: the Words made box in META mode
 // ---------------------------------------------------------------------------
-let spell = null; // null, or [{ ch, id }] in the order the buildings were clicked
+let spell = null; // null, or [{ ch, id }] in the order they were clicked; id 0 is a new building
 let metaPick = 0;
 
 const initial = (b) => b.w[0];
@@ -219,12 +223,52 @@ function addMeta() {
   const why = spellProblem();
   if (why || !spellReady()) return toast(why || "Meta words need 3 or more buildings", "err");
   const list = state.run.meta, w = metaText();
-  list.push({ id: list.reduce((n, m) => Math.max(n, m.id), 0) + 1, w, on: spell.map((s) => s.id) });
+  const m = { id: list.reduce((n, x) => Math.max(n, x.id), 0) + 1, w, on: spell.map((s) => s.id) };
+  list.push(m);
   spell = []; // stay ready for the next one
-  metaPick = 0;
+  metaPick = metaPlanned(m) ? m.id : 0; // a plan shows what it still needs
   $("inp-made").value = "";
   boardChanged();
-  toast(`${w.toUpperCase()} added to your meta words`, "ok");
+  toast(`${w.toUpperCase()} ${metaPlanned(m) ? "planned" : "added to your meta words"}`, "ok");
+}
+
+// ---------------------------------------------------------------------------
+// Planning: letters in a meta word for buildings you haven't made yet
+// ---------------------------------------------------------------------------
+let seek = null; // { id, at }: the planned letter results are narrowed to
+let startsCache = { key: "", n: new Map() };
+
+/** First letter -> how many buildings starting with it your available letters can make. */
+function rackStarts() {
+  const letters = cleanRack($("inp-letters").value), run = state.run;
+  if (!letters.length) return new Map();
+  const key = JSON.stringify([letters, DB.revision, state.includeTwo, run.levelFilter && run.level && run.level.word, run.made.length]);
+  if (startsCache.key !== key) {
+    const n = new Map(), check = run.levelFilter ? levelChecker(false) : () => "";
+    for (const r of DB.search({ letters, kinds: new Set(["TOWER", "HARVESTER"]), contains: "", starts: "", ends: "", includeTwo: state.includeTwo, minLen: null, maxLen: null })) if (!check(r)) n.set(r.word[0], (n.get(r.word[0]) || 0) + 1);
+    startsCache = { key, n };
+  }
+  return startsCache.n;
+}
+function newLettersHtml() {
+  const n = rackStarts(), text = metaText();
+  const chips = [...n.keys()].sort().map((ch) => {
+    const word = text + ch, done = word.length >= META_MIN && DB.byWord.has(word);
+    return `<button type="button" class="b-new${done ? " done" : ""}" data-new="${ch}" title="${fmtInt(n.get(ch))} ${n.get(ch) === 1 ? "building" : "buildings"} you can make start with ${ch.toUpperCase()}${done ? `. Completes ${word.toUpperCase()}` : ""}">+${ch.toUpperCase()}</button>`;
+  }).join("");
+  return `<div class="b-row"><span class="field-lbl">Plan a new building</span>${chips || `<span class="small muted">${cleanRack($("inp-letters").value).length ? "Your letters can't make a building." : "Enter your available letters below to use them here."}</span>`}</div>`;
+}
+function planFor() {
+  const m = seek && metaPick === seek.id ? state.run.meta.find((x) => x.id === seek.id) : null;
+  return m && m.on[seek.at] === 0 ? { m, at: seek.at, ch: m.w[seek.at] } : null;
+}
+function fillPlan(m, at, id) {
+  if (!metaFree().some((b) => b.id === id)) return toast(`${boardItem(id).w.toUpperCase()} is already in two meta words, one across and one down`, "err");
+  const ids = new Set([...m.on, id]), clash = liveMeta().find((x) => x.on.filter((i) => ids.has(i)).length > 1);
+  if (clash) return toast(`${m.w.toUpperCase()} would share two buildings with ${clash.w.toUpperCase()}`, "err");
+  m.on[at] = id;
+  seek = null;
+  if (!metaPlanned(m)) { metaPick = 0; toast(`${m.w.toUpperCase()} is complete`, "ok"); }
 }
 
 // ---------------------------------------------------------------------------
@@ -250,33 +294,41 @@ function metaRowHtml() {
   const list = state.run.meta;
   if (!list.length) return "";
   return `<div class="b-row"><span class="field-lbl">Meta words</span>${list.map((m) => {
-    const ok = metaWhole(m), tip = ok ? `Each building gets ${metaReads(m).map(givesText).join(", ")}` : "Broken: one of its buildings is gone";
-    const tiles = m.on.map((id, i) => { const b = boardItem(id), r = DB.byWord.get(b.w); return `<i class="c-${r ? r.meta.cls : "tower"}${b.gone ? " lost" : ""}">${m.w[i].toUpperCase()}</i>`; }).join("");
-    return `<button type="button" class="b-meta${m.id === metaPick ? " picked" : ""}${ok ? "" : " broken"}" data-meta="${m.id}" aria-pressed="${m.id === metaPick}" aria-label="Meta word ${m.w.toUpperCase()}${ok ? "" : ", broken"}" title="${escapeHtml(tip)}">${tiles}</button>`;
+    const plan = metaPlanned(m), ok = metaWhole(m), tip = ok || plan ? `${plan ? "Planned. " : ""}Each building gets ${metaReads(m).map(givesText).join(", ")}` : "Broken: one of its buildings is gone";
+    const tiles = m.on.map((id, i) => { if (!id) return `<i class="todo">${m.w[i].toUpperCase()}</i>`; const b = boardItem(id), r = DB.byWord.get(b.w); return `<i class="c-${r ? r.meta.cls : "tower"}${b.gone ? " lost" : ""}">${m.w[i].toUpperCase()}</i>`; }).join("");
+    return `<button type="button" class="b-meta${m.id === metaPick ? " picked" : ""}${ok || plan ? "" : " broken"}" data-meta="${m.id}" aria-pressed="${m.id === metaPick}" aria-label="Meta word ${m.w.toUpperCase()}${ok ? "" : plan ? ", planned" : ", broken"}" title="${escapeHtml(tip)}">${tiles}</button>`;
   }).join("")}</div>`;
 }
 function metaActionsHtml() {
   const m = state.run.meta.find((x) => x.id === metaPick);
   if (!m) return "";
-  const names = m.on.map((id) => boardItem(id).w.toUpperCase()).join(" · ");
-  const line = metaWhole(m) ? `Each gets ${escapeHtml(metaReads(m).map(givesText).join(", "))}` : "Broken: one of its buildings is gone.";
-  return `<div class="b-row b-actions"><b class="small">${m.w.toUpperCase()}</b><button type="button" class="mini ghost" data-unmeta="${m.id}">REMOVE</button><span class="small muted">${names}</span><span class="small">${line}</span></div>`;
+  const names = m.on.map((id, i) => (id ? boardItem(id).w.toUpperCase() : `${m.w[i].toUpperCase()}…`)).join(" · "), p = planFor();
+  const find = m.on.map((id, i) => (id ? "" : `<button type="button" class="pill toggle small-pill${p && p.at === i ? " on" : ""}" data-seek="${i}" aria-pressed="${!!p && p.at === i}" title="List the ${m.w[i].toUpperCase()} buildings you can make. USE puts one here">FIND ${m.w[i].toUpperCase()} BUILDINGS</button>`)).join("");
+  const line = metaPlanned(m) || metaWhole(m) ? `Each gets ${escapeHtml(metaReads(m).map(givesText).join(", "))}` : "Broken: one of its buildings is gone.";
+  return `<div class="b-row b-actions"><b class="small">${m.w.toUpperCase()}</b><button type="button" class="mini ghost" data-unmeta="${m.id}">REMOVE</button><span class="small muted">${names}</span><span class="small">${line}</span>${find ? `<div class="b-line"><span class="small muted">Still needs:</span>${find}${spell ? "" : `<span class="small muted">or click one you've already made.</span>`}</div>` : ""}</div>`;
 }
 function spellHtml() {
   const text = metaText(), why = spellProblem();
-  const line = !spell.length ? `<span class="small muted">Click buildings in the order they stand on the map.</span>`
+  const line = !spell.length ? `<span class="small muted">Click buildings, or letters for new ones, in the order they'd stand on the map.</span>`
     : why ? `<span class="small ${why.endsWith("yet") ? "muted" : "b-why"}">${escapeHtml(why)}</span>`
     : spellReady() ? `<span class="small"><b>${text.toUpperCase()}</b> gives each building ${escapeHtml(givesText(text))}</span>`
-    : `<span class="small muted">Click a building again to take it out.</span>`;
+    : `<span class="small muted">Click one again to take it out.</span>`;
   return `<div class="b-row b-actions">${line}</div>`;
 }
 
 function bindMeta() {
-  $("find-note").addEventListener("click", () => { find.cls = find.sem = false; renderBoard(); });
+  $("find-note").addEventListener("click", () => { find.cls = find.sem = false; seek = null; renderBoard(); });
   $("made-mode").addEventListener("click", (e) => { const b = e.target.closest("[data-mode]"); if (b && (b.dataset.mode === "meta") !== !!spell) setSpell(!spell); });
   $("board").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-meta], [data-unmeta], [data-find]");
+    const b = e.target.closest("[data-meta], [data-unmeta], [data-find], [data-new], [data-unplan], [data-seek]");
     if (!b) return;
+    if (b.dataset.new || b.dataset.unplan) {
+      if (b.dataset.new) spell.push({ ch: b.dataset.new, id: 0 }); else spell.splice(+b.dataset.unplan, 1);
+      metaPick = 0;
+      $("inp-made").value = metaText();
+      return renderBoard();
+    }
+    if (b.dataset.seek) { const at = +b.dataset.seek, p = planFor(); seek = p && p.at === at ? null : { id: metaPick, at }; state.applied = formSnapshot(); updatePending(); return renderBoard(); }
     if (b.dataset.find) { find[b.dataset.find] = !find[b.dataset.find]; return renderBoard(); }
     if (b.dataset.unmeta) { state.run.meta = state.run.meta.filter((m) => m.id !== +b.dataset.unmeta); metaPick = 0; return boardChanged(); }
     metaPick = metaPick === +b.dataset.meta ? 0 : +b.dataset.meta;

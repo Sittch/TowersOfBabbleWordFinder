@@ -28,7 +28,11 @@ function readMade(raw) {
 function addMade(words) {
   const made = state.run.made;
   let id = made.reduce((n, m) => Math.max(n, m.id), 0);
-  for (const w of words) made.push(madeItem(++id, w, { start: state.run.starterOnly && !isModWord(w) }));
+  for (const w of words) {
+    made.push(madeItem(++id, w, { start: state.run.starterOnly && !isModWord(w) }));
+    const plan = isModWord(w) ? null : planFor();
+    if (plan && plan.ch === w[0]) fillPlan(plan.m, plan.at, id);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -116,9 +120,10 @@ function renderBoard() {
     const own = buildingRecord(b), then = fits ? buildingRecord(b, curMod) : null;
     const cls = `b-card c-${rec ? rec.meta.cls : "tower"}${b.id === boardPick ? " picked" : ""}${fits ? " fits" : ""}${bonus ? " bonus" : ""}${curMod && !fits && curMod.on !== b.id ? " dim" : ""}${open ? "" : " full"}${cross ? (cross.on.includes(b.id) ? " inmeta" : " dim") : ""}`;
     return `<div class="${cls}">${star}<button type="button" class="b-name" data-item="${b.id}" aria-pressed="${b.id === boardPick}">${name}</button>${classPips(own, then)}${on.map((m) => { const n = boardSem(m.w, b.w); return modBtn(m, 0, false, n ? `Semantic bonus with ${name}: +${n}%` : ""); }).join("")}${empty}</div>`;
-  }).join("");
+  }).join("") + (spell ? spell.map((s, i) => (s.id ? "" : `<button type="button" class="b-card b-letter b-plan" data-unplan="${i}" title="Take this letter out"><b>${s.ch.toUpperCase()}</b>new<span class="b-at">${i + 1}</span></button>`)).join("") : "");
   const canAdd = curB && freeSlots(curB, rules) > 0;
   el.innerHTML = `${builds.length ? `<div class="b-row"><span class="field-lbl">Buildings</span>${cards}</div>${!spell && rules.startOne && !builds.some((b) => b.start) ? `<div class="small b-hint">Click ☆ on the buildings you started with. Starting towers hold one mod on this level; harvesters still hold two.</div>` : ""}` : ""}
+    ${spell ? newLettersHtml() : ""}
     ${metaRowHtml()}
     ${spell && !cross ? spellHtml() : ""}
     ${loose.length && !spell ? `<div class="b-row"><span class="field-lbl">Unplaced mods</span>${loose.map((m) => modBtn(m, canAdd ? boardSem(m.w, curB.w) : 0, canAdd)).join("")}</div>` : ""}
@@ -176,6 +181,8 @@ function boardClick(id) {
   const item = boardItem(id), cur = boardItem(boardPick);
   if (!item) return;
   if (spell) return spellClick(item);
+  const plan = state.run.meta.find((m) => m.id === metaPick), gap = plan && !isModWord(item.w) ? plan.on.findIndex((x, i) => !x && plan.w[i] === item.w[0]) : -1;
+  if (gap >= 0 && !plan.on.includes(item.id)) { fillPlan(plan, gap, item.id); return boardChanged(); }
   metaPick = 0;
   if (cur && cur !== item) {
     const mod = isModWord(cur.w), other = isModWord(item.w);

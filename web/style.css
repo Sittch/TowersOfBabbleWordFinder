@@ -89,9 +89,9 @@ hr { border: none; border-top: 1px solid #c8c8c8; margin: 0; width: 100%; }
 .upper { text-transform: uppercase; font-weight: 700; letter-spacing: 0.06em; }
 .upper::placeholder { text-transform: none; letter-spacing: normal; font-weight: 500; }
 .select { padding-right: 6px; cursor: pointer; }
-#sel-order { width: 150px; }
+#sel-order { width: 112px; }
 
-.grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+
 
 .pill {
   font: inherit; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; color: var(--text);
@@ -118,7 +118,7 @@ hr { border: none; border-top: 1px solid #c8c8c8; margin: 0; width: 100%; }
 .pill.kind.on[data-kind="TOWER"] { background: var(--tower); color: #263238; }
 .pill.kind.on[data-kind="HARVESTER"] { background: var(--harvester); color: #fff; }
 .pill.kind.on[data-kind="MOD"] { background: var(--mod); color: #263238; }
-#sel-sort { min-width: 140px; }
+#sel-sort { width: 118px; }
 .pill.res { border-color: var(--res-fg); flex: 1 1 0; padding: 0 8px; }
 .res-mode { font-size: 10px; padding: 1px 8px; line-height: 1.3; }
 .pill.res[data-effect="res:ore"]:not(.on) { border-color: #000; }
@@ -341,7 +341,7 @@ button.used-mark:hover { background: #b71c1c; }
   .panel { padding: 12px; }
   h1 { font-size: 20px; }
   .brand-sub { font-size: 16px; display: block; }
-  .grid4 { grid-template-columns: 1fr 1fr; }
+
   .pill.big { padding: 0 12px; }
   .wrap-mobile { flex-wrap: wrap; }
   .unit-top { flex-wrap: wrap; }
@@ -668,3 +668,40 @@ button.used-mark:hover { background: #b71c1c; }
 .quest-next ol { margin: 0 0 6px; padding-left: 24px; font-size: 12px; line-height: 1.6; columns: 260px 3; column-gap: 24px; }
 .quest-next li { break-inside: avoid; }
 .quest-next .q-reward { font-size: 11px; font-weight: 700; white-space: nowrap; }
+
+/* Upgrades bar */
+.upg-bar { display: flex; align-items: center; gap: 10px; background: #e3f2fd; border: 2px solid #4a8ac2; border-radius: 10px; padding: 6px 10px 6px 6px; }
+.upg-btn { flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 18px; font: inherit; font-size: 15px; font-weight: 800; letter-spacing: 0.02em; color: #fff; background: #1565c0; border: none; border-radius: 7px; cursor: pointer; }
+.upg-btn:hover { background: #0d4f9c; }
+.upg-n { min-width: 22px; line-height: 22px; padding: 0 5px; text-align: center; font-size: 12px; background: #fff; color: #0d4f9c; border-radius: 9999px; }
+
+/* Advanced filters */
+.advanced { border: 1px solid #c8c8c8; border-radius: 8px; }
+.advanced summary { cursor: pointer; padding: 7px 10px; border-radius: 8px; }
+.advanced summary:hover { background: #e4e4e4; }
+.advanced summary .field-lbl { margin: 0 10px 0 4px; }
+#lbl-advanced.active { color: #b83d00; font-weight: 700; }
+.advanced[open] #lbl-advanced { display: none; }
+.advanced-body { display: flex; flex-direction: column; gap: 12px; padding: 4px 10px 12px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+
+/* What the results show */
+.view-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 14px; }
+.view-bar > .col:first-child { flex: 1 1 auto; }
+.view-bar .pill { height: 34px; }
+.view-bar .select { height: 34px; font-size: 13px; padding: 4px 6px; }
+.res-group { border-left: 3px solid var(--harvester); padding-left: 7px; }
+.res-group .pill.res { flex: none; padding: 0 10px; }
+
+/* Planned letters in a meta word */
+.b-new { font: inherit; font-size: 12px; font-weight: 800; min-width: 32px; height: 28px; padding: 0 6px; background: #fff; border: 1.5px dashed #757575; border-radius: 5px; cursor: pointer; }
+.b-new:hover { background: #fff3c4; }
+.b-new.done { border: 2px solid #2e7d32; background: #e8f5e9; color: #1b5e20; }
+.b-plan { border-style: dashed; color: #424242; background: #fffbea; }
+.b-meta .todo { border-style: dashed; color: #616161; background: #fffbea; }
+@media (max-width: 640px) {
+  .grid3 { grid-template-columns: 1fr 1fr; }
+  .upg-bar { flex-direction: column; align-items: stretch; padding: 6px; }
+  .upg-btn { justify-content: center; }
+  .b-new { height: 32px; min-width: 36px; }
+}

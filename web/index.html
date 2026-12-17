@@ -40,6 +40,10 @@
         <button type="button" id="btn-level" class="level-btn" title="Find a level and apply its restrictions and quests"><span id="lbl-level-btn">LEVEL SELECT</span><small id="lbl-level-sub">Pick the level you're playing to apply its restrictions and quests</small></button>
         <button type="button" id="btn-quest-reset" class="pill big" title="Clear your letters, words made, quests and upgrades for a new level">NEW LEVEL</button>
       </div>
+      <div class="upg-bar">
+        <button type="button" id="btn-upgrades" class="upg-btn" title="Letter upgrades, harvest, relics, quest rewards and talents"><span aria-hidden="true">▲</span> UPGRADES</button>
+        <div id="quest-boosts" class="quest-boosts"></div>
+      </div>
       <div class="row between wrap">
         <div class="row gap-sm">
           <button type="button" id="btn-quest-collapse" class="q-collapse" aria-controls="quest-slots" aria-expanded="true" title="Hide quests">▾</button>
@@ -56,11 +60,10 @@
         </div>
       </div>
       <div id="quest-summary" class="quest-summary" hidden></div>
-      <div id="quest-boosts" class="quest-boosts" hidden></div>
       <div id="quest-slots" class="quest-slots"></div>
       <div id="quest-next" class="quest-next" hidden></div>
       <div id="made-row" class="made-row">
-        <span class="lbl-row"><span class="field-lbl">Words made</span><button type="button" class="tip-btn" data-tip="Words you have made on this level only, not words from your game save. USE adds to it, or type them here.&#10;&#10;Click a mod, then a building, to put the mod on it, as you did in the game.&#10;&#10;META spells a meta word with the first letters of buildings that stand side by side in one unbroken row (left to right) or column (top to bottom). Click the buildings in order.&#10;&#10;◆ on a building is a secret class it has now, counting its upgrades, mods and meta words but not auras.&#10;&#10;Words below that get a semantic bonus are tagged ⚭: mods that suit a building with a free slot, and buildings that suit a mod you haven't placed.&#10;&#10;Some level restrictions (different first letters, unique lengths, used-up letters) also depend on this list." aria-label="Words made: what this is for">?</button></span>
+        <span class="lbl-row"><span class="field-lbl">Words made</span><button type="button" class="tip-btn" data-tip="Words you have made on this level only, not words from your game save. USE adds to it, or type them here.&#10;&#10;Click a mod, then a building, to put the mod on it, as you did in the game.&#10;&#10;META spells a meta word with the first letters of buildings that stand side by side in one unbroken row (left to right) or column (top to bottom). Click the buildings in order. To plan ahead, click a letter from your rack where a new building would go.&#10;&#10;◆ on a building is a secret class it has now, counting its upgrades, mods and meta words but not auras.&#10;&#10;Words below that get a semantic bonus are tagged ⚭: mods that suit a building with a free slot, and buildings that suit a mod you haven't placed.&#10;&#10;Some level restrictions (different first letters, unique lengths, used-up letters) also depend on this list." aria-label="Words made: what this is for">?</button></span>
         <form id="made-form" class="row nowrap gap-sm" autocomplete="off"><span id="made-mode" class="seg" role="group" aria-label="What to add" hidden><button type="button" data-mode="word">WORD</button><button type="button" data-mode="meta" title="Add a meta word spelled by your buildings' first letters">META</button></span><input id="inp-made" class="text-input upper" placeholder="Add by hand…" spellcheck="false" aria-label="Add words made on this level"><button type="submit" id="btn-made-add" class="mini">ADD</button></form>
         <button type="button" id="btn-sem-only" class="pill toggle small-pill" title="Only list words with a semantic bonus with an unplaced mod or a building that has a free slot" hidden>SEMANTIC MATCHES ONLY</button>
         <button type="button" id="btn-made-clear" class="mini ghost" hidden>CLEAR</button>
@@ -83,88 +86,40 @@
           <button type="button" id="btn-reset" class="pill pill-outline big" title="Reset every search option">RESET</button>
         </div>
 
-        <div class="row wrap between gap-lg">
-          <div class="row wrap gap-lg">
-          <div class="col">
-            <span class="field-lbl">Show</span>
-            <div class="row gap-sm" id="kind-buttons">
-              <button type="button" class="pill kind" data-kind="TOWER">TOWERS</button>
-              <button type="button" class="pill kind" data-kind="HARVESTER">HARVESTERS</button>
-              <button type="button" class="pill kind" data-kind="MOD">MODS</button>
+        <details id="advanced" class="advanced">
+          <summary><span class="field-lbl">Advanced</span><span id="lbl-advanced" class="small muted">Contains, starts, ends, length</span></summary>
+          <div class="advanced-body">
+            <div class="col">
+              <div class="lbl-row"><label for="inp-contains" class="field-lbl">Contains</label><button type="button" class="tip-btn" data-tip="Letters the word must include. Wildcards:&#10;?  = exactly one letter (e.g., ??? = three letters)&#10;*  = any number of letters, or none (** is the same as *)&#10;&#10;Q??A = 4-letter words with a Q and an A&#10;Q*A = words of any length with a Q and an A&#10;Q??A* = 4 or more letters, with a Q and an A&#10;&#10;IN ORDER:&#10;Q??A = Q, then exactly two letters, then A&#10;Q*A = Q, then an A anywhere after it&#10;&#10;EXACT AMOUNT:&#10;Q??A = one Q, one A, and exactly two other letters&#10;Q*A = one Q, one A, and optionally other letters&#10;Q??A* = one Q, one A, and at least two other letters" aria-label="Contains: how wildcards work">?</button></div>
+              <div class="row nowrap wrap-mobile">
+                <input id="inp-contains" class="text-input upper grow" placeholder="Letters that must appear in the word…" spellcheck="false">
+                <div class="row gap-sm nowrap">
+                  <button type="button" id="btn-in-order" class="pill toggle" title="Letters must appear together in this order">IN ORDER</button>
+                  <button type="button" id="btn-exact" class="pill toggle" title="Word must contain exactly this many of each letter">EXACT AMOUNT</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid3">
+              <div class="col">
+                <div class="lbl-row"><label for="inp-starts" class="field-lbl">Starts</label><button type="button" class="tip-btn" data-tip="The start of the word. Wildcards:&#10;?  = exactly one letter (use several: ??? = three letters)&#10;*  = any number of letters, or none (** is the same as *)&#10;&#10;Q??A = the first 4 letters are Q, any two letters, then A&#10;Q*A = starts with Q, with an A anywhere after it" aria-label="Starts: how wildcards work">?</button></div>
+                <input id="inp-starts" class="text-input upper" placeholder="Prefix…" spellcheck="false">
+              </div>
+              <div class="col">
+                <div class="lbl-row"><label for="inp-ends" class="field-lbl">Ends</label><button type="button" class="tip-btn tip-end" data-tip="The end of the word. Wildcards:&#10;?  = exactly one letter (use several: ??? = three letters)&#10;*  = any number of letters, or none (** is the same as *)&#10;&#10;Q??A = the last 4 letters are Q, any two letters, then A&#10;Q*A = ends in A, with a Q anywhere before it" aria-label="Ends: how wildcards work">?</button></div>
+                <input id="inp-ends" class="text-input upper" placeholder="Suffix…" spellcheck="false">
+              </div>
+              <div class="col">
+                <label for="sel-length-min" class="field-lbl">Length</label>
+                <div class="row nowrap gap-sm len-range">
+                  <select id="sel-length-min" class="text-input select" aria-label="Minimum length" title="Shortest word length"></select>
+                  <span class="muted small bold">to</span>
+                  <select id="sel-length-max" class="text-input select" aria-label="Maximum length" title="Longest word length"></select>
+                </div>
+              </div>
             </div>
           </div>
-          <div class="col">
-            <label class="field-lbl" for="sel-sort">Sort by</label>
-            <select id="sel-sort" class="text-input select" title="Value sorts by word value, or by the selected stat chips">
-              <option value="value">Value</option>
-              <option value="alphabetical">Alphabetical</option>
-              <option value="length">Length</option>
-              <option value="dps">DPS</option>
-            </select>
-          </div>
-          <div class="col">
-            <label class="field-lbl" for="sel-order">Order</label>
-            <select id="sel-order" class="text-input select">
-              <option value="desc">Descending</option>
-              <option value="asc">Ascending</option>
-            </select>
-          </div>
-          </div>
-          <button type="button" id="btn-upgrades" class="pill pill-blue-dark big" title="Letter upgrades, harvest, relics, quest rewards and talents">UPGRADES</button>
-        </div>
-
-        <div class="row wrap between">
-          <div class="row wrap gap-sm">
-            <button type="button" id="btn-group" class="pill toggle">GROUP BY LENGTH</button>
-            <button type="button" id="btn-collapse" class="pill" hidden>COLLAPSE GROUPS</button>
-            <button type="button" id="btn-two" class="pill toggle" title="Include 2-letter words in results">2-LETTER WORDS</button>
-            <button type="button" id="btn-clever" class="pill toggle clever" title="Show sets of words that use every available letter exactly">USE ALL TILES</button>
-          </div>
-          <div class="row wrap gap-sm">
-            <button type="button" id="btn-hide-used" class="pill toggle" title="Filter out words you have used before" hidden>HIDE USED</button>
-            <button type="button" id="btn-used-only" class="pill toggle used" title="Show only words you have used before" hidden>✓ USED</button>
-            <button type="button" id="btn-favorites" class="pill toggle fav">♥ FAVORITES</button>
-          </div>
-        </div>
-
-        <hr>
-
-        <div class="col">
-          <div class="lbl-row"><label for="inp-contains" class="field-lbl">Contains</label><button type="button" class="tip-btn" data-tip="Letters the word must include. Wildcards:&#10;?  = exactly one letter (e.g., ??? = three letters)&#10;*  = any number of letters, or none (** is the same as *)&#10;&#10;Q??A = 4-letter words with a Q and an A&#10;Q*A = words of any length with a Q and an A&#10;Q??A* = 4 or more letters, with a Q and an A&#10;&#10;IN ORDER:&#10;Q??A = Q, then exactly two letters, then A&#10;Q*A = Q, then an A anywhere after it&#10;&#10;EXACT AMOUNT:&#10;Q??A = one Q, one A, and exactly two other letters&#10;Q*A = one Q, one A, and optionally other letters&#10;Q??A* = one Q, one A, and at least two other letters" aria-label="Contains: how wildcards work">?</button></div>
-          <div class="row nowrap wrap-mobile">
-            <input id="inp-contains" class="text-input upper grow" placeholder="Letters that must appear in the word…" spellcheck="false">
-            <div class="row gap-sm nowrap">
-              <button type="button" id="btn-in-order" class="pill toggle" title="Letters must appear together in this order">IN ORDER</button>
-              <button type="button" id="btn-exact" class="pill toggle" title="Word must contain exactly this many of each letter">EXACT AMOUNT</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="grid4">
-          <div class="col">
-            <div class="lbl-row"><label for="inp-starts" class="field-lbl">Starts</label><button type="button" class="tip-btn" data-tip="The start of the word. Wildcards:&#10;?  = exactly one letter (use several: ??? = three letters)&#10;*  = any number of letters, or none (** is the same as *)&#10;&#10;Q??A = the first 4 letters are Q, any two letters, then A&#10;Q*A = starts with Q, with an A anywhere after it" aria-label="Starts: how wildcards work">?</button></div>
-            <input id="inp-starts" class="text-input upper" placeholder="Prefix…" spellcheck="false">
-          </div>
-          <div class="col">
-            <div class="lbl-row"><label for="inp-ends" class="field-lbl">Ends</label><button type="button" class="tip-btn tip-end" data-tip="The end of the word. Wildcards:&#10;?  = exactly one letter (use several: ??? = three letters)&#10;*  = any number of letters, or none (** is the same as *)&#10;&#10;Q??A = the last 4 letters are Q, any two letters, then A&#10;Q*A = ends in A, with a Q anywhere before it" aria-label="Ends: how wildcards work">?</button></div>
-            <input id="inp-ends" class="text-input upper" placeholder="Suffix…" spellcheck="false">
-          </div>
-          <div class="col">
-            <label for="sel-length-min" class="field-lbl">Length</label>
-            <div class="row nowrap gap-sm len-range">
-              <select id="sel-length-min" class="text-input select" aria-label="Minimum length" title="Shortest word length"></select>
-              <span class="muted small bold">to</span>
-              <select id="sel-length-max" class="text-input select" aria-label="Maximum length" title="Longest word length"></select>
-            </div>
-          </div>
-          <div class="col">
-            <div class="row between nowrap">
-              <span class="field-lbl">Resource</span>
-              <button type="button" id="btn-effect-mode" class="mini res-mode" hidden></button>
-            </div>
-            <div class="row gap-sm nowrap" id="effect-buttons"></div>
-          </div>
-        </div>
+        </details>
         <div id="lbl-pending" class="small bold pending" hidden>• Press FIND WORDS (or Enter) to apply filter changes</div>
       </form>
     </section>
@@ -175,6 +130,48 @@
         <span class="row gap-sm"><select id="sel-class" class="text-input select sel-class" aria-label="Secret class" hidden></select>
           <button type="button" id="btn-show" class="pill small-pill" title="Choose which details of words to show">SHOW / HIDE</button></span>
       </div>
+      <div class="view-bar">
+        <div class="col">
+          <span class="field-lbl">Show</span>
+          <div class="row wrap gap-sm">
+            <div class="row gap-sm" id="kind-buttons">
+              <button type="button" class="pill kind" data-kind="TOWER">TOWERS</button>
+              <button type="button" class="pill kind" data-kind="MOD">MODS</button>
+              <button type="button" class="pill kind" data-kind="HARVESTER">HARVESTERS</button>
+            </div>
+            <div class="row gap-sm res-group" role="group" aria-label="Only harvesters that gather">
+              <div class="row gap-sm nowrap" id="effect-buttons"></div>
+              <button type="button" id="btn-effect-mode" class="mini res-mode" hidden></button>
+            </div>
+          </div>
+        </div>
+        <div class="col">
+          <label class="field-lbl" for="sel-sort">Sort by</label>
+          <select id="sel-sort" class="text-input select" title="Value sorts by word value, or by the selected stat chips">
+            <option value="value">Value</option>
+            <option value="alphabetical">Alphabetical</option>
+            <option value="length">Length</option>
+            <option value="dps">DPS</option>
+          </select>
+        </div>
+        <div class="col">
+          <label class="field-lbl" for="sel-order">Order</label>
+          <select id="sel-order" class="text-input select">
+            <option value="desc">Descending</option>
+            <option value="asc">Ascending</option>
+          </select>
+        </div>
+      </div>
+      <div class="row wrap gap-sm">
+        <button type="button" id="btn-group" class="pill toggle small-pill">GROUP BY LENGTH</button>
+        <button type="button" id="btn-collapse" class="pill small-pill" hidden>COLLAPSE GROUPS</button>
+        <button type="button" id="btn-two" class="pill toggle small-pill" title="Include 2-letter words in results">2-LETTER WORDS</button>
+        <button type="button" id="btn-clever" class="pill toggle small-pill clever" title="Show sets of words that use every available letter exactly">USE ALL TILES</button>
+        <button type="button" id="btn-hide-used" class="pill toggle small-pill" title="Filter out words you have used before" hidden>HIDE USED</button>
+        <button type="button" id="btn-used-only" class="pill toggle small-pill used" title="Show only words you have used before" hidden>✓ USED</button>
+        <button type="button" id="btn-favorites" class="pill toggle small-pill fav">♥ FAVORITES</button>
+      </div>
+      <hr>
       <div id="stat-filters" class="stat-filters" aria-label="Filter by boosted stat"></div>
       <hr>
       <div id="results" class="results"></div>
@@ -286,15 +283,17 @@
         <dt>Mystery word</dt><dd>Type part of the definition the game shows, then click the matching word.</dd>
         <dt>Words made</dt><dd>Words from this level only. It never includes words from your game save.</dd>
         <dt>Buildings, mods</dt><dd>Click a mod, then a building, to put it there. Full buildings and placed mods stop showing up in semantic matches, and <b>Fully modded</b> and <b>3 of a kind</b> count themselves. Click a building to mark it as gone or give it a third slot.</dd>
+        <dt>Meta words</dt><dd>Switch to <b>META</b> and click buildings in order. Click one of your letters instead to plan a new building there. Then <b>FIND</b> lists the buildings you could make for that spot, and <b>USE</b> fills it in.</dd>
         <dt>New level</dt><dd>Clears your letters, filters, words made, quests and upgrades. Talents, favorites and used-word checks stay.</dd>
       </dl></details>
       <details class="help-sec"><summary>Searching and filters</summary><dl>
+        <dt>Advanced</dt><dd>Under your letters. Holds the Contains, Starts, Ends and Length filters.</dd>
         <dt>Contains</dt><dd>Letters the word must include. <code>?</code> is one more letter and <code>*</code> is any number: <code>Q??A</code> finds 4-letter words with a Q and an A.</dd>
         <dt>In order</dt><dd>The letters must appear in that order: <code>A*B*C</code> is A, then B, then C, with anything between.</dd>
         <dt>Exact amount</dt><dd>Exactly that many of each letter.</dd>
         <dt>Starts / Ends</dt><dd>The same wildcards work: Starts <code>S*T</code> is S with a T later, and Ends <code>?OO?</code> matches the last four letters.</dd>
         <dt>Length</dt><dd>A range, such as <i>6 to Any</i> or <i>4 to 5</i>.</dd>
-        <dt>Resource</dt><dd>Harvesters for the resources you pick. With two or more, switch between <i>ALL</i> and <i>ANY</i>.</dd>
+        <dt>Resource</dt><dd>Beside HARVESTERS, above the results. Harvesters for the resources you pick. With two or more, switch between <i>ALL</i> and <i>ANY</i>.</dd>
         <dt>Use all tiles</dt><dd>Combinations of words that use every one of your letters.</dd>
       </dl></details>
       <details class="help-sec"><summary>Results and sorting</summary><dl>

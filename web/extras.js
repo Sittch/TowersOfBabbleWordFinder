@@ -878,6 +878,7 @@ function claimMinor(slot, stat) {
 function bonusesChanged() {
   saveRun();
   applyLetterUpgrades(false);
+  if (upgradesOpen()) return; // see finishUpgrades
   renderQuests();
   runSearch(false);
 }
@@ -900,6 +901,8 @@ function renderLevelPanel() {
   }
   const chips = state.boosts.map((b, i) =>
     `<span class="boost-chip" title="Quest reward for ${SCOPE_TEXT[GLOBAL_BUFF_BY_KEY[b.key][3]]}">${escapeHtml(boostText(b.key, b.value))}<button type="button" data-boost-remove="${i}" aria-label="Remove ${escapeHtml(boostText(b.key, b.value))}">✕</button></span>`);
+  const letters = Object.keys(state.letterUpgrades).length;
+  if (letters) chips.push(`<button type="button" class="boost-chip plain" data-open-tab="letters" title="${escapeHtml(Object.keys(state.letterUpgrades).sort().join(" "))}">${letters} ${letters === 1 ? "letter" : "letters"}</button>`);
   if (run.harvest) chips.push(`<button type="button" class="boost-chip plain" data-open-tab="harvest">+${run.harvest} Harvest (wood)</button>`);
   for (const id of run.relics) {
     const r = RELICS.find((x) => x[0] === id);
@@ -907,8 +910,7 @@ function renderLevelPanel() {
   }
   if (run.talentsOn) run.talents.forEach((p, i) => { if (p >= 0 && TALENT_ROWS[i][p][2]) chips.push(`<button type="button" class="boost-chip plain talent" data-open-tab="talents" title="${escapeHtml(TALENT_ROWS[i][p][1])}">${TALENT_ROWS[i][p][0]}</button>`); });
   const el = $("quest-boosts");
-  el.hidden = !chips.length;
-  el.innerHTML = `<span class="field-lbl">Active bonuses</span>${chips.join("")}`;
+  el.innerHTML = chips.join("") || `<span class="small muted">Add your letters, harvest, relics, quest rewards and talents so every word shows its real stats.</span>`;
 
   renderBoard();
   const sb = $("btn-sem-only");
@@ -930,7 +932,7 @@ function openUpgrades(tab = upgTab) {
 function upgradeCounts() {
   const run = state.run;
   return {
-    letters: Object.keys(DB.activeUpgrades).length, harvest: run.harvest, relics: run.relics.length, rewards: state.boosts.length,
+    letters: Object.keys(state.letterUpgrades).length, harvest: run.harvest, relics: run.relics.length, rewards: state.boosts.length,
     talents: run.talentsOn ? run.talents.filter((t) => t >= 0).length : 0,
   };
 }
