@@ -11,7 +11,7 @@ const HIDE_KEY = "tob-word-finder:hidden";
 const MAX_HARVEST = 6; // GameController.HarvestUpgCosts
 
 const emptyRun = () => ({
-  level: null, levelFilter: true, starterOnly: false, claimed: 0, cursor: 2, made: [], semOnly: false,
+  level: null, levelFilter: true, starterOnly: false, claimed: 0, cursor: 2, made: [], meta: [], semOnly: false,
   harvest: 0, relics: [], talentsOn: false, talents: TALENT_ROWS.map(() => -1), diligent: 0,
 });
 
@@ -28,6 +28,7 @@ function loadRun() {
   run.claimed = int(raw.claimed, 0, 999);
   run.cursor = int(raw.cursor ?? 2, 0, 9999);
   run.made = readMade(raw);
+  run.meta = readMeta(raw.meta, run.made);
   run.harvest = int(raw.harvest, 0, MAX_HARVEST);
   const known = new Set(RELICS.map((r) => r[0]));
   if (Array.isArray(raw.relics)) run.relics = [...new Set(raw.relics)].filter((r) => known.has(r));
@@ -100,7 +101,7 @@ const TOWER_ONLY = new Set(["splash", "poison", "chain", "multishot", "pierce", 
 const SHOT_SPECIALS = ["pierce", "multishot", "chain", "splash"];
 
 /** Everything that changes stats right now, or null when nothing does. */
-function runContext() {
+function runContext(always = false) {
   const run = state.run, c = {
     flat: {}, specials: new Map(), relics: new Set(run.relics), wood: run.harvest,
     dmg: 0, dmgPct: 0, atkPct: 0, harvPct: 0, auraPct: 0, range: 0, harvest: 0, base: {},
@@ -116,14 +117,15 @@ function runContext() {
   if (run.level) c.base = levelRules().base;
   const live = state.boosts.length || c.wood || run.relics.length || Object.keys(c.base).length
     || c.dmg || c.dmgPct || c.atkPct || c.harvPct || c.auraPct || c.range || c.harvest;
-  return live ? c : null;
+  return live || always ? c : null;
 }
 
 const countIn = (word, set) => { let n = 0; for (const ch of word) if (set.includes(ch)) n++; return n; };
 const letterPts = (ch) => SCRABBLE_POINTS[ch] || 0;
 const noVowels = (w) => !/[aeiou]/.test(w);
 
-function applyRunBonuses(r, c) {
+/** x: what is on one placed building (see buildingExtras), or nothing for a new one. */
+function applyRunBonuses(r, c, x = null) {
   if (!r._snapshot) r._snapshot = SNAPSHOT_FIELDS.map((f) => r[f]);
   r.hasRun = true;
   r._preview = null;
@@ -146,10 +148,13 @@ function applyRunBonuses(r, c) {
   }
 
   const tower = r.kind === "TOWER", flat = (k) => c.flat[k] || 0;
+  const plus = (k) => (x && x.add[k]) || 0, times = (k) => (x && x.mult[k]) || 1, sem = 1 + (x ? x.sem : 0);
+  const grow = (k, v) => (v + plus(k)) * times(k) - v; // mods and meta words on a stat that later bonuses aren't multiplied with
   // Specials
   const m = new Map();
   for (const [k, v] of r.specials) m.set(k, (m.get(k) || 0) + v);
   for (const [k, v] of c.specials) m.set(k, (m.get(k) || 0) + v);
+  if (x) for (const [k, v] of Object.entries(x.grant)) m.set(k, (m.get(k) || 0) + v);
   const val = (k) => m.get(k) || 0;
   const scale = (f) => { for (const [k, v] of m) m.set(k, v * f); };
   if (c.auraPct) for (const [k, v] of m) if (AURAS.has(k)) m.set(k, v * (1 + c.auraPct));
@@ -168,8 +173,9 @@ function applyRunBonuses(r, c) {
   const D = tower ? T : H;
 
   // Health and armor feed each other (PLATED, then CALLOUSED)
-  const armorFlat = (r.armor ?? 0) + flat("armor") + (tower && has("armored") ? 10 : 0);
+  const armorFlat = (r.armor ?? 0) + grow("armor", own("armor") ?? 0) + flat("armor") + (tower && has("armored") ? 10 : 0);
   let hp = (r.health ?? D.health) + flat("health") + (c.base.health ? base1("health", D.health) : 0);
+  hp += grow("toughness", (own("health") ?? D.health) + (c.base.health ? base1("health", D.health) : 0));
   if (tower && has("tough")) hp *= 1.5;
   if (has("plated")) hp += Math.max(0, armorFlat) * 20;
   hp = Math.max(1, hp);
@@ -184,13 +190,16 @@ function applyRunBonuses(r, c) {
     let range = (r.range ?? T.range) + flat("range") + c.range + (has("farsighted") ? 5 : 0)
       + (has("sniper") ? Math.min(30, val("armor_shred") / 5) : 0);
     if (c.base.range) range += base1("range", T.range);
+    range = (range + plus("range") + plus("harvest_range")) * times("range") * times("harvest_range");
     let spd = (r.attackSpeed ?? T.attackSpeed) + flat("attack_speed") + (has("minted") ? 4 : 0) + (has("slick") ? val("slow") / 40 : 0);
-    spd *= (1 + c.atkPct) * fancy * (has("unburdened") ? 3 : 1);
+    spd = (spd + plus("attack_speed")) * times("attack_speed");
+    spd *= (1 + c.atkPct) * fancy * (has("unburdened") && !(x && x.mods) ? 3 : 1);
     let dmg = (r.damage ?? T.damage) + flat("damage") + c.dmg + (c.base.damage ? base1("damage", T.damage) : 0);
     if (has("sharpened")) dmg += 20;
     if (has("focused")) dmg += 35 * val("splash");
     if (has("longshot") && range > 8) dmg += range * 3;
     if (has("frenzied") && spd >= 8) dmg += spd * 3;
+    dmg = (dmg + plus("damage")) * times("damage") * sem;
     dmg *= 1 + c.dmgPct;
     if (has("ending")) dmg *= 1 + 0.5 * countIn(w, "xyz");
     if (has("quirky")) dmg *= 1 + 0.66 * countIn(w, "qk");
@@ -208,10 +217,12 @@ function applyRunBonuses(r, c) {
     mark("armor", r.armor > TOWER_ARM_POS);
     mark("dps", r.dps > TOWER_DPS_POS);
   } else {
-    const range = (r.harvestRange ?? H.harvestRange) + flat("range") + c.range + (has("sprawling") ? 10 : 0) + (has("farsighted") ? 5 : 0);
-    let amt = Math.max(0, (r.harvestAmount ?? H.harvestAmount) + flat("harvest_amount") + c.wood + c.harvest + (has("bountiful") ? 3 : 0));
+    const range = ((r.harvestRange ?? H.harvestRange) + flat("range") + c.range + (has("sprawling") ? 10 : 0) + (has("farsighted") ? 5 : 0)
+      + plus("range") + plus("harvest_range")) * times("range") * times("harvest_range");
+    let amt = Math.max(0, (r.harvestAmount ?? H.harvestAmount) + flat("harvest_amount") + c.wood + c.harvest + (has("bountiful") ? 3 : 0) + plus("harvest_amount")) * times("harvest_amount") * sem;
     if (has("myrrh") && noVowels(w)) amt *= 3;
-    const int = Math.max(0.3, (r.harvestInterval ?? H.harvestInterval) - flat("harvest_interval"))
+    const int = Math.max(0.3, (r.harvestInterval ?? H.harvestInterval) - flat("harvest_interval") - plus("harvest_reduce"))
+      / (1 + (x ? x.harvAdd * 1.2 : 0)) / (x ? x.harvMult : 1)
       / ((1 + c.harvPct) * fancy * (has("harvesting") ? 1.65 : 1));
     Object.assign(r, { harvestRange: range, harvestAmount: amt, harvestInterval: int, harvestSpeed: 1 / int, harvestRate: amt / int });
     mark("range", range > HARV_RNG_POS);
@@ -260,18 +271,21 @@ function classesOf(r, reqScale = 1) {
   return out;
 }
 
+/** HEAVY ARMOR adds up to 150% max HP, which can in turn reach another class. */
+function classesWithArmor(r, reqScale) {
+  const cls = classesOf(r, reqScale);
+  if (!cls.includes("heavy_armor")) return cls;
+  const hp = r.health;
+  r.health = hp * (1 + 1.5 * Math.min(1, Math.max(0, (r.armor ?? 0) / 50)));
+  const more = classesOf(r, reqScale);
+  r.health = hp;
+  return more;
+}
+
 /** Second pass after letter upgrades: run bonuses, then classes. Called by DB.applyLetterUpgrades. */
 function finishUnit(r, ctx, reqScale) {
   if (ctx) applyRunBonuses(r, ctx);
-  let cls = r.hasRun || r.hasLetterUpgrade ? classesOf(r, reqScale) : r.baseClasses;
-  if (cls.includes("heavy_armor")) {
-    // HEAVY ARMOR adds up to 150% max HP, which can in turn reach another class.
-    const hp = r.health;
-    r.health = hp * (1 + 1.5 * Math.min(1, Math.max(0, (r.armor ?? 0) / 50)));
-    cls = classesOf(r, reqScale);
-    r.health = hp;
-  }
-  r.classes = cls;
+  const cls = r.classes = r.hasRun || r.hasLetterUpgrade || r.baseClasses.includes("heavy_armor") ? classesWithArmor(r, reqScale) : r.baseClasses;
   if (cls.length) r.positiveMask |= BIT.class; else r.positiveMask &= ~BIT.class;
 }
 
@@ -963,7 +977,7 @@ function bindExtras() {
     saveRun();
     runSearch(true);
   });
-  $("made-form").addEventListener("submit", (e) => { e.preventDefault(); addMadeWords($("inp-made").value); $("inp-made").value = ""; });
+  $("made-form").addEventListener("submit", (e) => { e.preventDefault(); if (spell) return addMeta(); addMadeWords($("inp-made").value); $("inp-made").value = ""; });
   $("btn-sem-only").addEventListener("click", () => { state.run.semOnly = !state.run.semOnly; saveRun(); runSearch(true); });
   $("sel-class").addEventListener("change", (e) => { state.classFilter = e.target.value; runSearch(true); });
 

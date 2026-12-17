@@ -2939,7 +2939,7 @@ function renderQuestCounts() {
     el.innerHTML = def && !def.board && n !== null ? `${fmtInt(n)}<span class="w"> ${n === 1 ? "word" : "words"}</span>` : "";
     if (def && BOARD_QUESTS[q.kind] && state.run.made.length) {
       const have = BOARD_QUESTS[q.kind](), need = q.target || def.target;
-      el.innerHTML = `<span class="${have >= need ? "pos" : ""}">${have} / ${need}</span>`;
+      el.innerHTML = `<span class="${have >= need ? "pos" : ""}">${have} / ${need}</span>${def.board || n === null ? "" : `<span class="w"> · ${fmtInt(n)} ${n === 1 ? "word" : "words"}</span>`}`;
     }
     el.title = el.textContent;
   });

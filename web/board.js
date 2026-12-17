@@ -68,14 +68,16 @@ function openWords() {
 }
 
 const semByMod = new Map(); // mod -> Map(building -> pct)
-function boardSem(mod, host) {
-  if (isHidden("semantic") || DB.semanticState !== "ready") return 0;
+function boardSem(mod, host, always = false) {
+  if ((!always && isHidden("semantic")) || DB.semanticState !== "ready") return 0;
   if (!semByMod.has(mod)) semByMod.set(mod, new Map(DB.semantic.bonusesForMod(mod)));
   return semPct(semByMod.get(mod).get(host) || 0);
 }
 
 // Quests the board can count by itself.
 const BOARD_QUESTS = {
+  MetaWord8Plus: () => (liveMeta().some((m) => m.w.length >= 8) ? 1 : 0),
+  ThreeClassBuildings: () => boardBuildings().filter((b) => { const r = buildingRecord(b); return r && r.classes.length >= 3; }).length,
   AllBuildings2Mods: () => boardBuildings().filter((b) => modsOn(b).length >= 2).length,
   ControlThreeSame: () => {
     const n = new Map();
@@ -97,21 +99,29 @@ function renderBoard() {
   const cur = boardItem(boardPick), curMod = cur && isModWord(cur.w) ? cur : null, curB = cur && !curMod ? cur : null;
   const builds = boardBuildings(), loose = looseMods(), gone = made.filter((m) => m.gone && !(m.on && isModWord(m.w)));
   el.hidden = !made.length;
+  const cross = state.run.meta.find((m) => m.id === metaPick), free = spell ? new Set(metaFree()) : null;
 
   const pct = (n) => (n ? `<span class="b-pct">⚭ +${n}%</span>` : "");
   const modBtn = (m, bonus, glow) => `<button type="button" class="b-mod${m.id === boardPick ? " picked" : ""}${glow ? " fits" : ""}" data-item="${m.id}" aria-pressed="${m.id === boardPick}">${m.w.toUpperCase()}${pct(bonus)}</button>`;
   const cards = builds.map((b) => {
-    const rec = DB.byWord.get(b.w), on = modsOn(b), free = freeSlots(b, rules), name = b.w.toUpperCase();
-    const fits = curMod && curMod.on !== b.id && free, bonus = fits ? boardSem(curMod.w, b.w) : 0;
-    const empty = Array.from({ length: free }, (_, i) => `<button type="button" class="b-slot" data-item="${b.id}" aria-label="Empty mod slot on ${name}">${fits && !i ? (bonus ? pct(bonus) : "+") : ""}</button>`).join("");
-    const cls = `b-card c-${rec ? rec.meta.cls : "tower"}${b.id === boardPick ? " picked" : ""}${fits ? " fits" : ""}${bonus ? " bonus" : ""}${curMod && !fits && curMod.on !== b.id ? " dim" : ""}${free ? "" : " full"}`;
-    return `<div class="${cls}"><button type="button" class="b-name" data-item="${b.id}" aria-pressed="${b.id === boardPick}">${name}</button>${on.map((m) => modBtn(m, boardSem(m.w, b.w))).join("")}${empty}</div>`;
+    const rec = DB.byWord.get(b.w), on = modsOn(b), open = freeSlots(b, rules), name = b.w.toUpperCase();
+    const fits = curMod && curMod.on !== b.id && open, bonus = fits ? boardSem(curMod.w, b.w) : 0;
+    const empty = Array.from({ length: open }, (_, i) => `<button type="button" class="b-slot" data-item="${b.id}" aria-label="Empty mod slot on ${name}">${fits && !i ? (bonus ? pct(bonus) : "+") : ""}</button>`).join("");
+    if (spell) {
+      const at = spell.findIndex((s) => s.id === b.id);
+      return `<button type="button" class="b-card b-letter c-${rec ? rec.meta.cls : "tower"}${at >= 0 ? " picked" : free.has(b) ? "" : " dim"}" data-item="${b.id}" aria-pressed="${at >= 0}"><b>${name[0]}</b>${name.slice(1)}${at >= 0 ? `<span class="b-at">${at + 1}</span>` : ""}</button>`;
+    }
+    const own = buildingRecord(b), then = fits ? buildingRecord(b, curMod) : null;
+    const cls = `b-card c-${rec ? rec.meta.cls : "tower"}${b.id === boardPick ? " picked" : ""}${fits ? " fits" : ""}${bonus ? " bonus" : ""}${curMod && !fits && curMod.on !== b.id ? " dim" : ""}${open ? "" : " full"}${cross ? (cross.on.includes(b.id) ? " inmeta" : " dim") : ""}`;
+    return `<div class="${cls}"><button type="button" class="b-name" data-item="${b.id}" aria-pressed="${b.id === boardPick}">${name}</button>${classPips(own, then)}${on.map((m) => modBtn(m, boardSem(m.w, b.w))).join("")}${empty}</div>`;
   }).join("");
   const canAdd = curB && freeSlots(curB, rules) > 0;
   el.innerHTML = `${builds.length ? `<div class="b-row"><span class="field-lbl">Buildings</span>${cards}</div>` : ""}
-    ${loose.length ? `<div class="b-row"><span class="field-lbl">Unplaced mods</span>${loose.map((m) => modBtn(m, canAdd ? boardSem(m.w, curB.w) : 0, canAdd)).join("")}</div>` : ""}
-    ${cur ? boardActionsHtml(cur, !!curMod, rules) : ""}
+    ${spell ? spellHtml() : metaRowHtml()}
+    ${loose.length && !spell ? `<div class="b-row"><span class="field-lbl">Unplaced mods</span>${loose.map((m) => modBtn(m, canAdd ? boardSem(m.w, curB.w) : 0, canAdd)).join("")}</div>` : ""}
+    ${cur ? boardActionsHtml(cur, !!curMod, rules) : metaActionsHtml()}
     ${gone.length ? `<div class="b-row tiny muted"><span>Gone:</span>${gone.map((m) => `<button type="button" class="linkish" data-back="${m.id}" title="Put ${m.w.toUpperCase()} back on the board">${m.w.toUpperCase()}</button>`).join("")}</div>` : ""}`;
+  syncMetaMode();
   if (hadFocus) {
     const same = hadFocus.item ? `[data-item="${hadFocus.item}"]` : hadFocus.act ? `[data-act="${hadFocus.act}"]` : "";
     const next = (same && el.querySelector(same)) || (boardPick && el.querySelector(`[data-item="${boardPick}"]`)) || el.querySelector("button");
@@ -137,7 +147,7 @@ function boardActionsHtml(cur, isMod, rules) {
     button("gone", "GONE", `Destroyed or deleted in the game. It stays in your words made.${rules.back ? " Its mods come back to you on this level." : ""}`);
   }
   button("remove", "REMOVE", "Added by mistake: take the word off your list");
-  return `<div class="b-row b-actions"><b class="small">${name}</b>${acts.join("")}${hint ? `<span class="small muted">${hint}</span>` : ""}</div>`;
+  return `<div class="b-row b-actions"><b class="small">${name}</b>${acts.join("")}${hint ? `<span class="small muted">${hint}</span>` : ""}${isMod ? "" : classLine(buildingRecord(cur))}</div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -160,6 +170,8 @@ function placeMod(mod, b) {
 function boardClick(id) {
   const item = boardItem(id), cur = boardItem(boardPick);
   if (!item) return;
+  if (spell) return spellClick(item);
+  metaPick = 0;
   if (cur && cur !== item) {
     const mod = isModWord(cur.w), other = isModWord(item.w);
     if (mod && !other && cur.on !== item.id) return placeMod(cur, item);
@@ -183,9 +195,11 @@ function boardAction(act) {
   // remove
   for (const m of run.made) if (m.on === cur.id) { m.on = 0; m.gone = false; }
   run.made = run.made.filter((m) => m !== cur);
+  run.meta = run.meta.filter((m) => !m.on.includes(cur.id));
   madeWordsChanged();
 }
 function bindBoard() {
+  bindMeta();
   let sure = 0;
   const clear = $("btn-made-clear"), calm = () => { clearTimeout(sure); sure = 0; clear.textContent = "CLEAR"; };
   $("board").addEventListener("click", (e) => {
@@ -193,6 +207,7 @@ function bindBoard() {
     if (!b) return;
     if (b.dataset.item) return boardClick(+b.dataset.item);
     if (b.dataset.act) return boardAction(b.dataset.act);
+    if (!b.dataset.back) return; // meta words: see bindMeta
     const back = boardItem(+b.dataset.back);
     if (!back) return;
     back.gone = false;
@@ -204,6 +219,8 @@ function bindBoard() {
     if (!sure) { clear.textContent = "CLEAR ALL?"; sure = setTimeout(calm, 4000); return; }
     calm();
     state.run.made = [];
+    state.run.meta = [];
+    spell = null;
     madeWordsChanged();
   });
 }

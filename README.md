@@ -14,6 +14,7 @@ A word finder for [Towers of Babble](https://store.steampowered.com/app/4984400/
 - Secret classes tagged, including those a word only reaches with your upgrades
 - Semantic bonuses, with words that match the ones you've already made tagged
 - Your buildings and the mods on them, so semantic matches only use free slots and mods you haven't placed
+- Meta words spelled with your buildings' first letters, and the secret classes each building has with its mods and meta words
 - Quest tracking, with the words that count towards each quest tagged
 - Show or hide individual details to avoid spoilers
 - Favorites and used words, saved in your browser
