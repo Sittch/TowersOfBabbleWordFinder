@@ -142,6 +142,8 @@ function renderMasterySettings() {
   const words = masteredWords();
   document.getElementById("mastery-total").textContent = `${words.length} mastered word${words.length === 1 ? "" : "s"}`;
   document.getElementById("btn-clear-mastery").disabled = !words.length;
+  const count = document.getElementById("set-mastery-count");
+  if (count) { count.textContent = words.length; count.hidden = !words.length; }
   list.innerHTML = words.map((w) => {
     const r = DB.byWord.get(w);
     const cls = r ? r.meta.cls : "muted";

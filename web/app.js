@@ -130,6 +130,12 @@ function lighten(color, amount = 0.82) {
 const ink = (color) => (isDark() ? mixHex(color, [255, 255, 255], 0.42) : color);
 
 const THEME_KEY = "tob-word-finder:theme";
+let settingsTab = "general";
+function setSettingsTab(tab) {
+  settingsTab = tab;
+  for (const b of document.querySelectorAll("#set-tabs [data-set-tab]")) { const on = b.dataset.setTab === tab; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); }
+  for (const p of document.querySelectorAll("#dlg-settings [data-set-panel]")) p.hidden = p.dataset.setPanel !== tab;
+}
 function setTheme(dark) {
   if (dark) document.documentElement.dataset.theme = "dark"; else delete document.documentElement.dataset.theme;
   try { localStorage.setItem(THEME_KEY, dark ? "dark" : "light"); } catch { /* ignore */ }
@@ -3349,8 +3355,10 @@ function bindEvents() {
     $("chk-nl-warn").checked = !state.skipLevelWarning;
     $("chk-dark").checked = isDark();
     renderMasterySettings();
+    setSettingsTab(settingsTab);
     $("dlg-settings").showModal();
   });
+  $("set-tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-set-tab]"); if (b) setSettingsTab(b.dataset.setTab); });
   $("chk-dark").addEventListener("change", (e) => {
     setTheme(e.target.checked);
     renderStatFilters();

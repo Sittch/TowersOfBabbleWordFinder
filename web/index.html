@@ -202,59 +202,77 @@
     </footer>
   </div>
 
-  <dialog id="dlg-settings" class="dialog">
+  <dialog id="dlg-settings" class="dialog dialog-wide">
     <form method="dialog" class="dialog-inner">
-      <div class="row between">
+      <div class="row between wrap">
         <h2>Settings &amp; data</h2>
         <button class="icon-btn" value="close" aria-label="Close">✕</button>
       </div>
-
-      <h3>Appearance</h3>
-      <label class="check"><input type="checkbox" id="chk-dark"> Dark mode</label>
-
-      <h3>Your data</h3>
-      <p class="small muted">Favorites and used words are stored in this browser. <b>USE</b> marks a word with a green check; click the check to remove it. Export them to back them up or move them to another device. The import also accepts the <code>user_data.json</code> file from the desktop app.</p>
-      <p class="small muted"><b>Import game save</b> replaces your used words with every word you have made in the game. Select <code>known_words.txt</code> and/or <code>save.json</code> (you can pick both at once) from your save folder. On Windows that is <code>%USERPROFILE%\AppData\LocalLow\EHG\TowersOfBabble</code>.</p>
-      <div class="row wrap gap-sm">
-        <span class="badge" id="fav-total">0 favorites</span>
-        <span class="badge" id="used-total">0 used words</span>
-      </div>
-      <div class="row wrap gap-sm" style="margin-top:8px">
-        <button type="button" class="pill" id="btn-export">EXPORT</button>
-        <label class="pill file-pill">IMPORT<input type="file" id="file-user-data" accept=".json,.txt,application/json,text/plain" hidden></label>
-        <label class="pill file-pill pill-blue" title="Select known_words.txt and/or save.json from your game save folder">IMPORT GAME SAVE<input type="file" id="file-game-save" accept=".json,.txt,application/json,text/plain" multiple hidden></label>
-        <button type="button" class="pill danger" id="btn-clear-favs">CLEAR FAVORITES</button>
-        <button type="button" class="pill danger" id="btn-clear-used">CLEAR USED WORDS</button>
+      <div id="set-tabs" class="tabs" role="tablist">
+        <button type="button" role="tab" data-set-tab="general">GENERAL</button>
+        <button type="button" role="tab" data-set-tab="data">YOUR DATA</button>
+        <button type="button" role="tab" data-set-tab="mastery">WORD MASTERY <span class="count" id="set-mastery-count" hidden></span></button>
+        <button type="button" role="tab" data-set-tab="files">GAME FILES</button>
       </div>
 
-      <h3>Word mastery</h3>
-      <p class="small muted">A word you have mastered gets every stat that beats a plain tower or harvester pushed 40% further, and its special effects 40% stronger, as in the game. Add words here or with <b>★ MASTERED</b> in a word's details. <b>Import game save</b> with <code>save.json</code> also brings in your mastered words.</p>
-      <div class="row nowrap gap-sm">
-        <input id="inp-mastery" class="text-input grow upper" placeholder="Word you have mastered" spellcheck="false" autocomplete="off" autocapitalize="characters">
-        <button type="button" class="pill pill-blue" id="btn-mastery-add">ADD</button>
-      </div>
-      <div class="row wrap gap-sm" style="margin-top:8px">
-        <span class="badge" id="mastery-total">0 mastered words</span>
-        <button type="button" class="pill danger" id="btn-clear-mastery">CLEAR MASTERED WORDS</button>
-      </div>
-      <div class="mastery-list" id="mastery-list"></div>
-
-      <h3>Dictionary link</h3>
-      <p class="small muted">The query link the DEFINITION button opens. The word is added to the end of the link (or replaces <code>{word}</code> if included). Examples: <code>https://www.merriam-webster.com/dictionary/</code> or <code>https://en.wiktionary.org/wiki/</code>.</p>
-      <div class="row nowrap gap-sm">
-        <input id="inp-dictionary" class="text-input grow" placeholder="https://onelook.com/?w=" spellcheck="false" autocomplete="off">
-        <button type="button" class="pill pill-blue" id="btn-dict-save">SAVE</button>
-        <button type="button" class="pill" id="btn-dict-default">DEFAULT</button>
+      <div data-set-panel="general" class="set-panel">
+        <div class="set-card">
+          <label class="set-row"><span class="set-text"><b>Dark mode</b><span class="tiny muted">A dark look for the whole app. Light mode is the default.</span></span><input type="checkbox" class="switch" id="chk-dark"></label>
+          <label class="set-row"><span class="set-text"><b>Warn before clearing a level</b><span class="tiny muted">Ask first when NEW LEVEL, RESET LEVEL, or picking a level would clear your current one.</span></span><input type="checkbox" class="switch" id="chk-nl-warn"></label>
+          <label class="set-row"><span class="set-text"><b>Hide blacklisted words</b><span class="tiny muted">Leave out words the game doesn't accept (from <code>blacklist.txt</code>).</span></span><input type="checkbox" class="switch" id="chk-blacklist" checked></label>
+        </div>
+        <div class="set-card">
+          <div class="set-text"><b>Dictionary link</b><span class="tiny muted">What the DEFINITION button opens. The word goes on the end, or replaces <code>{word}</code>. For example <code>https://www.merriam-webster.com/dictionary/</code> or <code>https://en.wiktionary.org/wiki/</code>.</span></div>
+          <div class="row nowrap gap-sm">
+            <input id="inp-dictionary" class="text-input grow" placeholder="https://onelook.com/?w=" spellcheck="false" autocomplete="off">
+            <button type="button" class="pill pill-blue" id="btn-dict-save">SAVE</button>
+            <button type="button" class="pill" id="btn-dict-default">DEFAULT</button>
+          </div>
+        </div>
       </div>
 
-      <h3>Warnings</h3>
-      <label class="check"><input type="checkbox" id="chk-nl-warn"> Warn me before a new level clears my current one</label>
+      <div data-set-panel="data" class="set-panel" hidden>
+        <div class="row wrap gap-sm">
+          <span class="badge" id="fav-total">0 favorites</span>
+          <span class="badge" id="used-total">0 used words</span>
+        </div>
+        <div class="set-card">
+          <div class="set-text"><b>Import from the game</b><span class="tiny muted">Replaces your used words with every word you have made in the game, and brings in your mastered words. Pick <code>known_words.txt</code> and/or <code>save.json</code> (both at once is fine) from <code>%USERPROFILE%\AppData\LocalLow\EHG\TowersOfBabble</code>.</span></div>
+          <div class="row wrap gap-sm"><label class="pill file-pill pill-blue" title="Select known_words.txt and/or save.json from your game save folder">IMPORT GAME SAVE<input type="file" id="file-game-save" accept=".json,.txt,application/json,text/plain" multiple hidden></label></div>
+        </div>
+        <div class="set-card">
+          <div class="set-text"><b>Back up or move</b><span class="tiny muted">Favorites, used words, and mastered words are kept in this browser. Export them to keep a copy or to move them to another device. Import also takes the desktop app's <code>user_data.json</code>. <b>USE</b> marks a word with a green check; click the check to remove it.</span></div>
+          <div class="row wrap gap-sm">
+            <button type="button" class="pill" id="btn-export">EXPORT</button>
+            <label class="pill file-pill">IMPORT<input type="file" id="file-user-data" accept=".json,.txt,application/json,text/plain" hidden></label>
+          </div>
+        </div>
+        <div class="set-card set-danger">
+          <div class="set-text"><b>Clear</b><span class="tiny muted">These can't be undone, so export first if you might want them back.</span></div>
+          <div class="row wrap gap-sm">
+            <button type="button" class="pill danger" id="btn-clear-favs">CLEAR FAVORITES</button>
+            <button type="button" class="pill danger" id="btn-clear-used">CLEAR USED WORDS</button>
+          </div>
+        </div>
+      </div>
 
-      <h3>Word filter</h3>
-      <label class="check"><input type="checkbox" id="chk-blacklist" checked> Hide words the game has blacklisted (uses <code>blacklist.txt</code>)</label>
+      <div data-set-panel="mastery" class="set-panel" hidden>
+        <p class="small muted">A mastered word gets every stat that beats a plain tower or harvester pushed 40% further, and its special effects 40% stronger, as in the game. Add words here, with <b>★ MASTERED</b> in a word's details, or with <b>IMPORT GAME SAVE</b> and <code>save.json</code>.</p>
+        <div class="set-card">
+          <div class="row nowrap gap-sm">
+            <input id="inp-mastery" class="text-input grow upper" placeholder="Word you have mastered" spellcheck="false" autocomplete="off" autocapitalize="characters">
+            <button type="button" class="pill pill-blue" id="btn-mastery-add">ADD</button>
+          </div>
+          <div class="mastery-list" id="mastery-list"></div>
+          <div class="row between wrap gap-sm">
+            <span class="badge" id="mastery-total">0 mastered words</span>
+            <button type="button" class="pill danger" id="btn-clear-mastery">CLEAR MASTERED WORDS</button>
+          </div>
+        </div>
+      </div>
 
-      <h3>Custom data files</h3>
-      <p class="small muted">The built-in game data is loaded automatically. If the game updates, you can load newer files here (they stay on your device and are only used until you reload the page).</p>
+      <div data-set-panel="files" class="set-panel" hidden>
+        <p class="small muted">The built-in game data loads by itself. If the game updates before this site does, you can load newer files here. They stay on your device and last until you reload the page.</p>
       <div class="file-rows">
         <div class="file-row">
           <div><div class="bold small">units.json</div><div class="tiny muted">From TowersOfBabble_Data/StreamingAssets</div></div>
@@ -282,7 +300,9 @@
           <label class="pill file-pill">LOAD<input type="file" id="file-upgrades" accept=".json,application/json" hidden></label>
         </div>
       </div>
-      <div class="row end"><button class="pill pill-blue" value="close">CLOSE</button></div>
+      </div>
+
+      <div class="row end set-foot"><button class="pill pill-blue" value="close">CLOSE</button></div>
     </form>
   </dialog>
 
