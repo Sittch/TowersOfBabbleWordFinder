@@ -13,6 +13,7 @@ const MAX_HARVEST = 6; // GameController.HarvestUpgCosts
 const emptyRun = () => ({
   level: null, levelFilter: true, starterOnly: false, claimed: 0, cursor: 2, made: [], meta: [], semOnly: false,
   harvest: 0, relics: [], rerolls: [], talentsOn: false, talents: TALENT_ROWS.map(() => -1), communal: {},
+  top: 0, // SUPERSTAR: the id of last wave's top tower, 0 = none yet
 });
 
 function readStore(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
@@ -29,6 +30,7 @@ function loadRun() {
   run.cursor = int(raw.cursor ?? 2, 0, 9999);
   run.made = readMade(raw);
   run.meta = readMeta(raw.meta, run.made);
+  run.top = run.made.some((m) => m.id === raw.top) ? raw.top : 0;
   run.harvest = int(raw.harvest, 0, MAX_HARVEST);
   const known = new Set(RELICS.map((r) => r[0]));
   if (Array.isArray(raw.relics)) run.relics = [...new Set(raw.relics)].filter((r) => known.has(r));
@@ -179,7 +181,7 @@ function applyRunBonuses(r, c, x = null, letters = DB.activeUpgrades) {
 
   const tower = r.kind === "TOWER", flat = (k) => c.flat[k] || 0;
   const plus = (k) => (x && x.add[k]) || 0, times = (k) => (x && x.mult[k]) || 1, sem = 1 + (x ? x.sem : 0);
-  const grow = (k, v) => (v + plus(k)) * times(k) - v; // mods and meta words on a stat that later bonuses aren't multiplied with
+  const grow = (k, v) => (v + plus(k)) * times(k) * padX(k) - v; // mods, meta words and pads on a stat that later bonuses aren't multiplied with
   // Specials
   const m = new Map();
   for (const [k, v] of r.specials) m.set(k, (m.get(k) || 0) + v);
@@ -195,6 +197,11 @@ function applyRunBonuses(r, c, x = null, letters = DB.activeUpgrades) {
   if (tower && has("specialized") && m.size === 1) scale(2);
   if (tower && has("revolution") && SHOT_SPECIALS.every((k) => val(k) <= 0)) for (const k of SHOT_SPECIALS) m.set(k, 1);
   const noSpecials = m.size === 0;
+  // Boost pad on a special: the special's value times 2 (4 with EXE), if the building has it (Building.EffectiveSpecials)
+  const pad = x && x.pad, padOn = (k) => pad && pad[0] === k && padOk;
+  const padOk = pad && (["armor", "toughness", "range"].includes(pad[0]) || (tower ? ["damage", "attack_speed"] : ["harvest_amount", "harvest_speed"]).includes(pad[0]) || val(pad[0]) > 0);
+  if (pad && padOk && m.has(pad[0])) m.set(pad[0], val(pad[0]) * pad[1]);
+  const padX = (k) => (padOn(k) ? pad[1] : 1);
   // Auras from other buildings (see aurasOn); RECEPTIVE: 1.5x for a building with no aura of its own
   const au = x && x.aura, ownAura = [...m].some(([k, v]) => k.endsWith("_aura") && v > 0);
   const rcv = au && has("receptive") && !ownAura ? 1.5 : 1;
@@ -223,9 +230,9 @@ function applyRunBonuses(r, c, x = null, letters = DB.activeUpgrades) {
     let range = (r.range ?? T.range) + flat("range") + c.range + (has("farsighted") ? 5 : 0)
       + (has("sniper") ? Math.min(30, val("armor_shred") / 5) : 0);
     if (c.base.range) range += base1("range", T.range);
-    range = (range + plus("range") + plus("harvest_range")) * times("range") * times("harvest_range");
-    let spd = (r.attackSpeed ?? T.attackSpeed) + flat("attack_speed") + (has("minted") ? 4 : 0) + (has("slick") ? val("slow") / 40 : 0);
-    spd = (spd + plus("attack_speed")) * times("attack_speed");
+    range = (range + plus("range") + plus("harvest_range")) * times("range") * times("harvest_range") * padX("range");
+    let spd = (r.attackSpeed ?? T.attackSpeed) + flat("attack_speed") + (has("minted") ? 4 : 0) + (x && x.lonely ? 5 : 0) + (has("slick") ? val("slow") / 40 : 0);
+    spd = (spd + plus("attack_speed")) * times("attack_speed") * padX("attack_speed");
     if (au) spd *= 1 + au.atk * rcv;
     spd *= (1 + c.atkPct) * fancy * (has("unburdened") && !(x && x.mods) ? 3 : 1);
     let dmg = (r.damage ?? T.damage) + flat("damage") + c.dmg + (c.base.damage ? base1("damage", T.damage) : 0);
@@ -233,7 +240,7 @@ function applyRunBonuses(r, c, x = null, letters = DB.activeUpgrades) {
     if (has("focused")) dmg += 35 * val("splash");
     if (has("longshot") && range > 8) dmg += range * 3;
     if (has("frenzied") && spd >= 8) dmg += spd * 3;
-    dmg = (dmg + plus("damage")) * times("damage") * sem;
+    dmg = (dmg + plus("damage")) * times("damage") * padX("damage") * sem;
     if (au) dmg *= 1 + au.dmg * rcv;
     if (au && has("synergistic")) dmg *= 1 + 0.05 * au.count;
     dmg *= 1 + c.dmgPct;
@@ -254,12 +261,13 @@ function applyRunBonuses(r, c, x = null, letters = DB.activeUpgrades) {
     mark("dps", r.dps > TOWER_DPS_POS);
   } else {
     const range = ((r.harvestRange ?? H.harvestRange) + flat("range") + c.range + (has("sprawling") ? 10 : 0) + (has("farsighted") ? 5 : 0)
-      + plus("range") + plus("harvest_range")) * times("range") * times("harvest_range");
-    let amt = Math.max(0, (r.harvestAmount ?? H.harvestAmount) + flat("harvest_amount") + c.wood + c.harvest + (has("bountiful") ? 3 : 0) + plus("harvest_amount")) * times("harvest_amount") * sem * (1 + (au ? au.harv * rcv : 0));
+      + plus("range") + plus("harvest_range")) * times("range") * times("harvest_range") * padX("range");
+    let amt = Math.max(0, (r.harvestAmount ?? H.harvestAmount) + flat("harvest_amount") + c.wood + c.harvest + (has("bountiful") ? 3 : 0) + (x && x.deforested ? 4 : 0) + plus("harvest_amount")) * times("harvest_amount") * padX("harvest_amount") * sem * (1 + (au ? au.harv * rcv : 0));
     if (has("myrrh") && noVowels(w)) amt *= 3;
     const int = Math.max(0.3, (r.harvestInterval ?? H.harvestInterval) - flat("harvest_interval") - plus("harvest_reduce"))
       / (1 + (x ? x.harvAdd * 1.2 : 0)) / (x ? x.harvMult : 1)
-      / ((1 + c.harvPct) * fancy * (has("harvesting") ? 1.65 : 1)) / (1 + (au ? au.harv * rcv : 0));
+      / ((1 + c.harvPct) * fancy * (has("harvesting") ? 1.65 : 1)) / (1 + (au ? au.harv * rcv : 0))
+      / padX("harvest_speed") / (1 + 0.25 * (x ? x.nodes || 0 : 0));
     Object.assign(r, { harvestRange: range, harvestAmount: amt, harvestInterval: int, harvestSpeed: 1 / int, harvestRate: amt / int });
     mark("range", range > HARV_RNG_POS);
     mark("harvest_amount", amt > HARV_AMT_POS);

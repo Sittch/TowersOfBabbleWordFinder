@@ -81,18 +81,26 @@ function auraFrom(src) {
     has: Object.fromEntries(AURA_BUFFS.map((n) => [n, v(n) > 0])),
   };
 }
-/** What the auras that reach building b add up to. */
+/** SUPERSTAR: last wave's top tower, if you've marked one that's still on the board. */
+function superstarTop() {
+  if (!state.run.relics.includes("superstar") || !state.run.top) return null;
+  const t = boardItem(state.run.top);
+  return t && !t.gone && (DB.byWord.get(t.w) || {}).kind === "TOWER" ? t : null;
+}
+/** What the auras that reach building b add up to. With SUPERSTAR and a top tower, the damage, attack speed, and
+    armor auras reach only that tower, twice as strong (TickBuffAuras). */
 function aurasOn(b) {
   const out = { dmg: 0, atk: 0, armor: 0, harv: 0, count: 0, from: [] };
   const harvester = (DB.byWord.get(b.w) || {}).kind === "HARVESTER";
+  const top = superstarTop(), star = top ? (top.id === b.id ? 2 : 0) : 1;
   for (const id of b.near || []) {
     const s = boardItem(id);
     if (!s || s.gone || s.id === b.id || isModWord(s.w)) continue;
     const a = auraFrom(s);
     if (!a) continue;
     out.from.push(s);
-    out.dmg += a.dmg; out.atk += a.atk; out.armor += a.armor;
-    out.count += a.has.dmg_buff_aura + a.has.firerate_buff_aura + a.has.armor_buff_aura + a.has.heal_aura;
+    out.dmg += a.dmg * star; out.atk += a.atk * star; out.armor += a.armor * star;
+    out.count += (star ? a.has.dmg_buff_aura + a.has.firerate_buff_aura + a.has.armor_buff_aura : 0) + a.has.heal_aura;
     if (harvester && a.has.harvest_aura) { out.harv += a.harv; out.count++; }
   }
   return out;
@@ -103,12 +111,40 @@ const auraText = (a, harvester) => [
   a.has && a.has.heal_aura ? "heals" : "",
 ].filter(Boolean).join(", ");
 
+// ---------------------------------------------------------------------------
+// Boost pads and the relics that depend on where a building stands
+// ---------------------------------------------------------------------------
+const padMult = () => (state.run.relics.includes("exe") ? 4 : 2);
+/** Whether a pad with this stat works for this building (Building.PadEffective): armor and HP for any building,
+    damage and attack speed for towers, range for both, harvest stats for harvesters, and a special only if it has it. */
+function padApplies(stat, kind, specials) {
+  if (stat === "armor" || stat === "toughness" || stat === "range") return true;
+  if (stat === "damage" || stat === "attack_speed") return kind === "TOWER";
+  if (stat === "harvest_amount" || stat === "harvest_speed") return kind === "HARVESTER";
+  return specials.some(([k, v]) => k === stat && v > 0);
+}
+/** Boost pad, and LONESOME, EXCITED, and SUPERSTAR when you have them. */
+function boostLineHtml(b) {
+  const r = buildingRecord(b);
+  if (!r) return "";
+  const has = (id) => state.run.relics.includes(id), tower = r.kind === "TOWER";
+  const opts = PAD_STATS.filter(([k]) => k === b.pad || padApplies(k, r.kind, r.specials));
+  const parts = [`<label class="b-pad small">Boost pad <select data-pad aria-label="Boost pad under ${b.w.toUpperCase()}"><option value="">none</option>${opts.map(([k, l]) => `<option value="${k}"${k === b.pad ? " selected" : ""}>${l} ${padMult()}x</option>`).join("")}</select></label>`];
+  const toggle = (act, label, on, tip) => `<button type="button" class="pill toggle small-pill${on ? " on" : ""}" data-act="${act}" aria-pressed="${on}" title="${tip}">${label}</button>`;
+  if (tower && has("lonesome")) parts.push(toggle("lonely", "LONESOME", b.lonely, "Fewer than 3 other towers in its range: +5 attack speed"));
+  if (tower && has("superstar")) parts.push(toggle("top", "★ TOP TOWER", state.run.top === b.id, "Did the most damage last wave. With SUPERSTAR, damage, attack speed, and armor auras only reach this tower, twice as strong"));
+  if (!tower && has("excited")) parts.push(`<span class="b-nodes small">Nodes in range <button type="button" class="mini" data-act="nodes-" aria-label="One fewer node"${b.nodes ? "" : " disabled"}>−</button><b>${b.nodes}</b><button type="button" class="mini" data-act="nodes+" aria-label="One more node">+</button> <span class="muted tiny">EXCITED: +${b.nodes * 25}% harvest speed</span></span>`);
+  return `<div class="b-line b-boosts">${parts.join("")}</div>`;
+}
+
 /** The buildings with auras, to say which ones reach the picked building. */
 function auraLineHtml(b) {
   const harvester = (DB.byWord.get(b.w) || {}).kind === "HARVESTER";
+  const top = superstarTop(), star = top ? (top.id === b.id ? 2 : 0) : 1;
   const chips = boardBuildings().filter((s) => s.id !== b.id).map((s) => {
-    const a = auraFrom(s);
-    if (!a) return "";
+    const a0 = auraFrom(s);
+    if (!a0) return "";
+    const a = { ...a0, dmg: a0.dmg * star, atk: a0.atk * star, armor: a0.armor * star };
     const on = b.near.includes(s.id), what = auraText(a, harvester) || "no effect on it";
     return `<button type="button" class="b-aura${on ? " on" : ""}" data-near="${s.id}" aria-pressed="${on}" title="${on ? `${s.w.toUpperCase()}'s auras reach ${b.w.toUpperCase()}. Click if they don't` : `Click if ${s.w.toUpperCase()}'s auras reach ${b.w.toUpperCase()}`}">◎ ${s.w.toUpperCase()} <span class="b-aura-v">${escapeHtml(what)}</span></button>`;
   }).filter(Boolean);
@@ -134,6 +170,11 @@ function statLineHtml(b) {
 function buildingExtras(b, plusMod = null, plusSem = null, noAura = false) {
   const mods = modsOn(b), x = { add: {}, mult: {}, grant: {}, harvAdd: 0, harvMult: 1, sem: 0, mods: 0, aura: null };
   if (!noAura && b.near && b.near.length) x.aura = aurasOn(b);
+  const kind = (DB.byWord.get(b.w) || {}).kind, relic = (id) => state.run.relics.includes(id);
+  x.pad = b.pad ? [b.pad, padMult()] : null; // checked against the building's stats in applyRunBonuses
+  x.lonely = kind === "TOWER" && b.lonely && relic("lonesome");
+  x.nodes = kind === "HARVESTER" && relic("excited") ? b.nodes : 0;
+  x.deforested = kind === "HARVESTER" && relic("deforested") && boardBuildings().filter((s) => !s.gone && (DB.byWord.get(s.w) || {}).kind === "HARVESTER").length >= 8;
   const add = (k, v) => { x.add[k] = (x.add[k] || 0) + v; }, mult = (k, v) => { x.mult[k] = (x.mult[k] || 1) * v; };
   const grant = (k, v) => { x.grant[k] = (x.grant[k] || 0) + v; };
   for (const m of plusMod && plusMod.on !== b.id ? [...mods, plusMod] : mods) {
