@@ -122,7 +122,7 @@ function syncShowButton() {
 
 // ---------------------------------------------------------------------------
 // Run bonuses -> unit stats. Same order of operations as the game's Building.Effective* methods,
-// for a building with no mods, auras or meta words.
+// x adds a placed building's mods, meta words and the auras that reach it.
 // ---------------------------------------------------------------------------
 const AURAS = new Set(["heal_aura", "slow_aura", "burn_aura", "dmg_buff_aura", "firerate_buff_aura", "armor_buff_aura", "harvest_aura"]);
 const FLAT_BUFFS = new Set(["damage", "range", "armor", "health", "harvest_amount", "harvest_interval", "attack_speed"]);
@@ -195,6 +195,9 @@ function applyRunBonuses(r, c, x = null, letters = DB.activeUpgrades) {
   if (tower && has("specialized") && m.size === 1) scale(2);
   if (tower && has("revolution") && SHOT_SPECIALS.every((k) => val(k) <= 0)) for (const k of SHOT_SPECIALS) m.set(k, 1);
   const noSpecials = m.size === 0;
+  // Auras from other buildings (see aurasOn); RECEPTIVE: 1.5x for a building with no aura of its own
+  const au = x && x.aura, ownAura = [...m].some(([k, v]) => k.endsWith("_aura") && v > 0);
+  const rcv = au && has("receptive") && !ownAura ? 1.5 : 1;
   const honest = SHOT_SPECIALS.every((k) => val(k) < 0.5);
   for (const k of [...m.keys()]) if (tower ? k === "multi_harvest" : TOWER_ONLY.has(k)) m.delete(k);
 
@@ -203,7 +206,7 @@ function applyRunBonuses(r, c, x = null, letters = DB.activeUpgrades) {
   const D = tower ? T : H;
 
   // Health and armor feed each other (PLATED, then CALLOUSED)
-  const armorFlat = (r.armor ?? 0) + grow("armor", own("armor") ?? 0) + flat("armor") + (tower && has("armored") ? 10 : 0);
+  const armorFlat = (r.armor ?? 0) + grow("armor", own("armor") ?? 0) + flat("armor") + (tower && has("armored") ? 10 : 0) + (au ? au.armor * rcv : 0);
   let hp = (r.health ?? D.health) + flat("health") + (c.base.health ? base1("health", D.health) : 0);
   hp += grow("toughness", (own("health") ?? D.health) + (c.base.health ? base1("health", D.health) : 0));
   if (tower && has("tough")) hp *= 1.5;
@@ -223,6 +226,7 @@ function applyRunBonuses(r, c, x = null, letters = DB.activeUpgrades) {
     range = (range + plus("range") + plus("harvest_range")) * times("range") * times("harvest_range");
     let spd = (r.attackSpeed ?? T.attackSpeed) + flat("attack_speed") + (has("minted") ? 4 : 0) + (has("slick") ? val("slow") / 40 : 0);
     spd = (spd + plus("attack_speed")) * times("attack_speed");
+    if (au) spd *= 1 + au.atk * rcv;
     spd *= (1 + c.atkPct) * fancy * (has("unburdened") && !(x && x.mods) ? 3 : 1);
     let dmg = (r.damage ?? T.damage) + flat("damage") + c.dmg + (c.base.damage ? base1("damage", T.damage) : 0);
     if (has("sharpened")) dmg += 20;
@@ -230,6 +234,8 @@ function applyRunBonuses(r, c, x = null, letters = DB.activeUpgrades) {
     if (has("longshot") && range > 8) dmg += range * 3;
     if (has("frenzied") && spd >= 8) dmg += spd * 3;
     dmg = (dmg + plus("damage")) * times("damage") * sem;
+    if (au) dmg *= 1 + au.dmg * rcv;
+    if (au && has("synergistic")) dmg *= 1 + 0.05 * au.count;
     dmg *= 1 + c.dmgPct;
     if (has("ending")) dmg *= 1 + 0.5 * countIn(w, "xyz");
     if (has("quirky")) dmg *= 1 + 0.66 * countIn(w, "qk");
@@ -249,11 +255,11 @@ function applyRunBonuses(r, c, x = null, letters = DB.activeUpgrades) {
   } else {
     const range = ((r.harvestRange ?? H.harvestRange) + flat("range") + c.range + (has("sprawling") ? 10 : 0) + (has("farsighted") ? 5 : 0)
       + plus("range") + plus("harvest_range")) * times("range") * times("harvest_range");
-    let amt = Math.max(0, (r.harvestAmount ?? H.harvestAmount) + flat("harvest_amount") + c.wood + c.harvest + (has("bountiful") ? 3 : 0) + plus("harvest_amount")) * times("harvest_amount") * sem;
+    let amt = Math.max(0, (r.harvestAmount ?? H.harvestAmount) + flat("harvest_amount") + c.wood + c.harvest + (has("bountiful") ? 3 : 0) + plus("harvest_amount")) * times("harvest_amount") * sem * (1 + (au ? au.harv * rcv : 0));
     if (has("myrrh") && noVowels(w)) amt *= 3;
     const int = Math.max(0.3, (r.harvestInterval ?? H.harvestInterval) - flat("harvest_interval") - plus("harvest_reduce"))
       / (1 + (x ? x.harvAdd * 1.2 : 0)) / (x ? x.harvMult : 1)
-      / ((1 + c.harvPct) * fancy * (has("harvesting") ? 1.65 : 1));
+      / ((1 + c.harvPct) * fancy * (has("harvesting") ? 1.65 : 1)) / (1 + (au ? au.harv * rcv : 0));
     Object.assign(r, { harvestRange: range, harvestAmount: amt, harvestInterval: int, harvestSpeed: 1 / int, harvestRate: amt / int });
     mark("range", range > HARV_RNG_POS);
     mark("harvest_amount", amt > HARV_AMT_POS);
@@ -610,7 +616,7 @@ function parseLevels(buf) {
 // Level Select dialog
 // ---------------------------------------------------------------------------
 const LV_PAGE = 40;
-const lv = { text: "", tiers: new Set(), faction: "", terrain: "", major: "", rules: [], sort: "easy", usedOnly: false, limit: LV_PAGE, shapes: new Set(), kinds: new Set(), stats: new Set(), cls: "", peek: new Set() };
+const lv = { text: "", tiers: new Set(), faction: "", terrain: "", major: "", rules: [], sort: "easy", usedOnly: false, uncleared: false, limit: LV_PAGE, shapes: new Set(), kinds: new Set(), stats: new Set(), cls: "", peek: new Set() };
 // What levels ask of starting buildings, as filters on the level's own word.
 const LV_SHAPES = [
   ["short", "6 LETTERS OR LESS", (w) => w.length <= 6],
@@ -639,6 +645,7 @@ async function openLevelSelect() {
   lvRecs = null;
   for (const k of [...lv.stats]) if (isHidden(k === "class" ? "classes" : k)) lv.stats.delete(k);
   $("dlg-level").showModal();
+  loadLive(() => { renderLevelPanel(); if ($("dlg-level").open && LEVELS) { renderLevelFilters(); renderLevelResults(); } });
   if (!LEVELS) {
     $("lv-results").innerHTML = `<div class="row small muted"><div class="spinner tiny-spin"></div>Loading every level (about 2.5 MB, only once)…</div>`;
     try { await loadLevels(); } catch (e) {
@@ -682,6 +689,11 @@ function renderLevelFilters() {
   $("lv-sort").value = lv.sort;
   $("lv-used").hidden = !hasUsedWords();
   setToggle($("lv-used"), lv.usedOnly && hasUsedWords());
+  const liveOk = liveClearedOk();
+  $("lv-uncleared").hidden = !liveOk;
+  $("lv-uncleared").textContent = liveOk ? `NOT YET CLEARED (${fmtInt(unclearedCount())})` : "NOT YET CLEARED";
+  setToggle($("lv-uncleared"), lv.uncleared && liveOk);
+  $("lv-live").textContent = liveLevelNote();
 }
 
 function searchLevels() {
@@ -691,11 +703,12 @@ function searchLevels() {
     if (wild) { const re = new RegExp(`^${raw.replace(/\*+/g, ".*").replace(/\?/g, ".")}$`); test = (w) => re.test(w); }
     else test = (w) => w.includes(raw);
   }
-  const out = [], used = lv.usedOnly && hasUsedWords(), stats = [...lv.stats], shapes = LV_SHAPES.filter(([k]) => lv.shapes.has(k));
+  const out = [], open = lv.uncleared && liveClearedOk(), used = lv.usedOnly && hasUsedWords(), stats = [...lv.stats], shapes = LV_SHAPES.filter(([k]) => lv.shapes.has(k));
   for (let i = 0; i < L.n; i++) {
     if (lv.tiers.size && !lv.tiers.has(L.tier[i])) continue;
     if (test && !test(L.words[i])) continue;
     if (used && !state.usedWords.has(L.words[i])) continue;
+    if (open && !levelUncleared(i)) continue;
     if (lv.terrain !== "" && L.terrain(i) !== +lv.terrain) continue;
     if (lv.faction !== "" && L.faction(i) !== +lv.faction) continue;
     if (lv.major !== "" && !L.hasMajor(i, +lv.major)) continue;
@@ -732,7 +745,7 @@ function searchLevels() {
 
 const questLabel = ([kind, letter, target]) => questTitle(QUEST_KINDS[kind], { ...emptyQuest(), kind, letter, target });
 const minorLabel = (info, [kind]) => questTitle(QUEST_KINDS[kind], { ...emptyQuest(), kind, goal: info.goal });
-const levelMetaHtml = (info) => `<b style="color:${DIFFICULTY_COLORS[TIERS[info.tier]]}">${TIERS[info.tier]}</b> · ${DISPLAY_WAVES[info.tier]} waves · ${escapeHtml(info.faction)} · ${escapeHtml(info.terrain)}`;
+const levelMetaHtml = (info) => `<b style="color:${ink(DIFFICULTY_COLORS[TIERS[info.tier]])}">${TIERS[info.tier]}</b> · ${DISPLAY_WAVES[info.tier]} waves · ${escapeHtml(info.faction)} · ${escapeHtml(info.terrain)}`;
 // Void levels have one more rule, which the game shows from the difficulty alone.
 const restrictionChips = (info) => [...info.descs, ...(isVoid(info) ? [VOID_RULE] : [])].map((d) => `<span class="restr${isWordRule(d) ? " word" : ""}">${escapeHtml(descText(d))}</span>`).join("");
 
@@ -755,7 +768,7 @@ function renderLevelResults() {
     const [first, ...rest] = info.majors.map(questLabel);
     const maj = first ? first + (rest.length ? ` (or ${rest.join(", or ")} if the map has too little)` : "") : "";
     return `<div class="lv-row k-${cls}">
-      <div class="row between"><div class="row wrap gap-sm"><span class="unit-word c-${cls}">${info.word.toUpperCase()}</span>${rec ? `<span class="unit-kind c-${cls}">(${rec.meta.display})</span>${classFlagsHtml(rec)}` : ""}<span class="small">${levelMetaHtml(info)}</span></div>
+      <div class="row between"><div class="row wrap gap-sm"><span class="unit-word c-${cls}">${info.word.toUpperCase()}</span>${rec ? `<span class="unit-kind c-${cls}">(${rec.meta.display})</span>${classFlagsHtml(rec)}` : ""}${unclearedTag(levelUncleared(i))}<span class="small">${levelMetaHtml(info)}</span></div>
         <button type="button" class="mini" data-lv-pick="${i}">SELECT</button></div>
       ${levelStatsHtml(rec)}
       <div class="row wrap gap-sm">${restrictionChips(info)}${isVoid(info) && !isHidden("void_loadout") ? `<button type="button" class="mini" data-lv-peek="${i}" aria-expanded="${lv.peek.has(i)}" title="Spoiler: what this level starts you with and offers first">${lv.peek.has(i) ? "HIDE" : "SHOW"} LETTERS AND RELICS</button>` : ""}</div>
@@ -989,7 +1002,7 @@ function renderLevelPanel() {
   $("lbl-level-sub").hidden = !!L;
   if (L) {
     const starter = levelRules().starter.length > 0, gone = exhaustedLetters();
-    bar.innerHTML = `<span class="level-name">${L.word.toUpperCase()}</span><span class="small">${levelMetaHtml(L)}</span>
+    bar.innerHTML = `<span class="level-name">${L.word.toUpperCase()}</span>${unclearedTag(levelUnclearedByWord(L.word))}<span class="small">${levelMetaHtml(L)}</span>
       ${restrictionChips(L)}${gone ? `<span class="restr word">Used up: ${gone.toUpperCase().split("").join(" ")}</span>` : ""}
       <span class="lv-break"></span>${starter ? `<button type="button" class="pill toggle small-pill${run.starterOnly ? " on" : ""}" data-level="starter" aria-pressed="${run.starterOnly}" title="Only list buildings you may bring into this level">STARTING BUILDINGS</button>` : ""}
         <button type="button" class="pill small-pill" data-level="filter" title="${run.levelFilter ? "Show words this level's restrictions don't allow, tagged BLOCKED" : "Hide words this level's restrictions don't allow"}">${run.levelFilter ? `SHOW BLOCKED${state.levelHidden ? ` (${fmtInt(state.levelHidden)})` : ""}` : "HIDE BLOCKED"}</button>${L.minors.length && !isHidden("quest_order") ? `<button type="button" class="pill toggle small-pill${questPeek ? " on" : ""}" data-level="next" aria-expanded="${questPeek}" aria-controls="quest-next" title="Spoiler: the minor quests coming up on this level">NEXT QUESTS</button>` : ""}${isVoid(L) && !isHidden("void_loadout") ? `<button type="button" class="pill toggle small-pill${relicPeek ? " on" : ""}" data-level="relics" aria-expanded="${relicPeek}" aria-controls="relic-next" title="Spoiler: every relic this level offers, in order">RELIC OFFERS</button>` : ""}`;
@@ -1022,6 +1035,7 @@ function renderLevelPanel() {
 let upgTab = "letters", relicQuery = "";
 function openUpgrades(tab = upgTab) {
   upgTab = tab;
+  loadLive(() => { if ($("dlg-upgrades").open) renderBonusTabs(); });
   renderUpgradesDialog();
   renderBonusTabs();
   if (!$("dlg-upgrades").open) $("dlg-upgrades").showModal();
@@ -1056,12 +1070,14 @@ function renderBonusTabs() {
   $("talent-rows").innerHTML = TALENT_ROWS.map((row, i) => `<div class="talent-row">${row.map(([name, desc, eff], j) => { const hide = spoiled("talents", `${i}:${j}`, run.talents[i] === j); return `<button type="button" class="upg-choice${run.talents[i] === j ? " active" : ""}${hide ? ` spoiler"${spoilAttrs("talents", `${i}:${j}`)}` : '"'} data-talent="${i}:${j}" aria-pressed="${run.talents[i] === j}"${run.talentsOn ? "" : hide ? ' data-off="1"' : " disabled"}><b class="small">${name}</b><span class="tiny">${desc}${eff ? "" : ` <span class="muted">(not a word stat)</span>`}</span></button>`; }).join("")}</div>`).join("");
 
   const full = Object.keys(run.communal).length >= MAX_COMMUNAL;
+  $("communal-live").innerHTML = liveCommunalHtml() + (liveHasTalents() ? `<div class="row wrap gap-sm live-use"><span class="small muted">The talent levels below are marked with each one's level in the game now.</span><button type="button" class="mini" id="btn-communal-live" title="Set each talent you picked to its level in the game, and turn off ones the game doesn't have yet">USE GAME LEVELS</button></div>` : "");
   $("communal-list").innerHTML = COMMUNAL_TALENTS.map(([id, name, text, at, use]) => {
     const lv = run.communal[id] || 0, off = !lv && full;
     const what = text.replace("{0}", lv ? at[lv - 1] : `${at[0]} to ${at[4]}`);
     const btn = (n) => `<button type="button" class="com-lv${lv === n ? " on" : ""}" data-communal="${id}:${n}" aria-pressed="${lv === n}" aria-label="${name} ${n ? `level ${n}` : "off"}"${n ? ` title="${escapeHtml(text.replace("{0}", at[n - 1]))}"` : ""}${off && n ? " disabled" : ""}>${n || "OFF"}</button>`;
-    const hide = spoiled("talents", id, !!lv);
-    return `<div class="com-row${lv ? " active" : ""}${off ? " off" : ""}${hide ? ` spoiler"${spoilAttrs("talents", id)}` : '"'}><div class="com-text"><b class="small">${name}</b><span class="tiny">${escapeHtml(what)}${use ? ` <span class="in-stats" title="${use}">USED HERE</span>` : ""}</span></div><div class="com-lvs" role="group" aria-label="${name} level">${[0, 1, 2, 3, 4, 5].map(btn).join("")}</div></div>`;
+    const hide = spoiled("talents", id, !!lv), now = liveHasTalents() ? liveTalentLevel(id) : -1;
+    const liveTag = now < 0 ? "" : ` <span class="live-lv${now ? "" : " none"}" title="Its level in the game right now (live)">${now ? `LV ${now} IN GAME` : "NOT UNLOCKED"}</span>`;
+    return `<div class="com-row${lv ? " active" : ""}${off ? " off" : ""}${hide ? ` spoiler"${spoilAttrs("talents", id)}` : '"'}><div class="com-text"><b class="small">${name}${liveTag}</b><span class="tiny">${escapeHtml(what)}${use ? ` <span class="in-stats" title="${use}">USED HERE</span>` : ""}</span></div><div class="com-lvs" role="group" aria-label="${name} level">${[0, 1, 2, 3, 4, 5].map(btn).join("")}</div></div>`;
   }).join("");
   $("communal-note").textContent = full ? `That's all ${MAX_COMMUNAL} picks. Turn one off to choose another.` : "";
 }
@@ -1156,7 +1172,8 @@ function bindExtras() {
   $("lv-not").addEventListener("change", addRule(false));
   $("lv-rules").addEventListener("change", (ev) => { const i = ev.target.dataset.lvLetter; if (i !== undefined) { lv.rules[i][2] = ev.target.value; redo(); } });
   $("lv-class").addEventListener("change", (ev) => { lv.cls = ev.target.value; redo(); });
-  $("lv-clear").addEventListener("click", () => { Object.assign(lv, { text: "", tiers: new Set(), faction: "", terrain: "", major: "", rules: [], usedOnly: false, shapes: new Set(), kinds: new Set(), stats: new Set(), cls: "", sort: lv.sort === "stats" ? "easy" : lv.sort }); $("lv-text").value = ""; redo(); });
+  $("lv-clear").addEventListener("click", () => { Object.assign(lv, { text: "", tiers: new Set(), faction: "", terrain: "", major: "", rules: [], usedOnly: false, uncleared: false, shapes: new Set(), kinds: new Set(), stats: new Set(), cls: "", sort: lv.sort === "stats" ? "easy" : lv.sort }); $("lv-text").value = ""; redo(); });
+  $("lv-uncleared").addEventListener("click", () => { lv.uncleared = !lv.uncleared; redo(); });
   $("dlg-level").addEventListener("click", (e) => {
     const at = (name) => { const el = e.target.closest(`[data-lv-${name}]`); return el ? el.getAttribute(`data-lv-${name}`) : null; };
     let v;
@@ -1196,6 +1213,13 @@ function bindExtras() {
     $("relic-list").scrollTop = top;
   });
   $("chk-talents").addEventListener("change", (e) => { keepStartingLetters(() => { state.run.talentsOn = e.target.checked; }); bonusesChanged(); renderBonusTabs(); });
+  $("communal-live").addEventListener("click", (e) => {
+    if (!e.target.closest("#btn-communal-live")) return;
+    const run = state.run;
+    for (const id of Object.keys(run.communal)) { const n = liveTalentLevel(id); if (n) run.communal[id] = Math.min(5, n); else delete run.communal[id]; }
+    bonusesChanged();
+    renderBonusTabs();
+  });
   $("communal-list").addEventListener("click", (e) => {
     const b = e.target.closest("[data-communal]");
     if (!b) return;

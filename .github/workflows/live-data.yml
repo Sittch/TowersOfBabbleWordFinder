@@ -1,0 +1,78 @@
+# Live level data for the web app: which levels nobody has cleared yet, and the communal quests.
+#
+# The game reads these from its developer's server. So that the web app adds no more load than about one
+# player, visitors never call that server. This job asks it once every 30 minutes (two small read-only
+# requests, the same ones the game makes; the game itself asks every 10 minutes while a player is in it) and
+# publishes the answer as live.json on the `live-data` branch, which the site reads from GitHub instead.
+# The branch is one commit that each run replaces, so the repository doesn't grow.
+#
+# GitHub only runs scheduled workflows from the default branch, so this file must be on `web-version` too.
+# It needs the game's public (publishable) key in the repository secret TOB_PUBLISHABLE_KEY.
+
+name: Refresh live level data
+
+on:
+  schedule:
+    - cron: "11,41 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: live-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask the game's server once
+        env:
+          TOB_KEY: ${{ secrets.TOB_PUBLISHABLE_KEY }}
+        run: |
+          mkdir -p out
+          python3 - <<'EOF'
+          import base64, json, os, sys, time, urllib.request
+          key = os.environ.get("TOB_KEY", "").strip()
+          if not key:
+              sys.exit("The TOB_PUBLISHABLE_KEY secret is not set.")
+          base = "https://teqwuucrklkepuagaxhp.supabase.co/rest/v1/rpc/"
+
+          def rpc(name):
+              req = urllib.request.Request(base + name, data=b"{}", method="POST", headers={
+                  "apikey": key, "Authorization": "Bearer " + key, "Content-Type": "application/json",
+                  "User-Agent": "TowersOfBabbleWordFinder-live-data (every 30 minutes)",
+              })
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  return json.load(resp)
+
+          cleared = rpc("get_cleared_bitmap")
+          communal = rpc("get_communal_state")
+          # Don't publish anything that doesn't look right; the last good file stays up.
+          count = int(cleared["count"])
+          bits = base64.b64decode(cleared["bits"])
+          if count < 1000 or len(bits) * 8 < count:
+              sys.exit(f"Unexpected bitmap: {count} levels, {len(bits)} bytes")
+          if not isinstance(communal.get("quests"), list):
+              sys.exit("Unexpected communal state")
+          out = {
+              "version": 1,
+              "fetchedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+              "cleared": {k: cleared.get(k) for k in ("bits", "count", "cleared", "contentVersion")},
+              "communal": {k: communal.get(k) for k in ("enabled", "points", "quests", "talents")},
+          }
+          json.dump(out, open("out/live.json", "w"), separators=(",", ":"))
+          print(f"{count} levels, {cleared.get('cleared')} cleared; {len(out['communal']['quests'] or [])} communal quests")
+          EOF
+
+      - name: Publish to the live-data branch
+        run: |
+          cd out
+          git init -q -b live-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add live.json
+          git commit -q -m "Live level data"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" live-data
