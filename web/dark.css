@@ -282,3 +282,4 @@ html[data-theme="dark"] .b-card.c-tower { color: #ff8a4c; background: #2e2420; }
 html[data-theme="dark"] .b-card.c-harvester { color: #6cc070; background: #1f2a21; }
 html[data-theme="dark"] .b-card.c-tower.full { background: #3a2a22; }
 html[data-theme="dark"] .b-card.c-harvester.full { background: #22331f; }
+html[data-theme="dark"] .b-pad select { background: var(--card); border-color: var(--line); color: var(--text); }

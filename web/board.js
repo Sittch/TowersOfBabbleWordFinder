@@ -9,10 +9,20 @@
    - up:    the letter upgrades it was made with, { letter: [key, tier, value] }; null = not known yet.
             The game stores these on a word when it's formed (LetterBuffs.Snapshot), so later ones don't change it
    - near:  ids of the buildings whose auras reach this one (you say which; there is no map)
+   - pad:   the stat of the boost pad it stands on, "" = none (BoostPad; 2x, or 4x with EXE)
+   - lonely: LONESOME applies (fewer than 3 other towers in its range)
+   - nodes: EXCITED: resource nodes in its harvest range
 
    Slot rules follow the game's Building.SlotCount, LevelModCap and CanAttach. */
 
-const madeItem = (id, w, extra) => ({ id, w, on: 0, gone: false, slot3: false, start: false, one: false, up: null, near: [], ...extra });
+const madeItem = (id, w, extra) => ({ id, w, on: 0, gone: false, slot3: false, start: false, one: false, up: null, near: [], pad: "", lonely: false, nodes: 0, ...extra });
+// The stats a boost pad can have, as BoostPad lists them.
+const PAD_STATS = [["damage", "Damage"], ["range", "Range"], ["attack_speed", "Attack speed"], ["armor", "Armor"], ["toughness", "HP"],
+  ["harvest_amount", "Harvest amount"], ["harvest_speed", "Harvest speed"], ["splash", "Splash"], ["poison", "Poison"], ["chain", "Chain"],
+  ["crit", "Crit"], ["slow", "Slow"], ["stun", "Stun"], ["pierce", "Pierce"], ["multishot", "Multishot"], ["knockback", "Knockback"],
+  ["armor_shred", "Shred"], ["heal_aura", "Heal aura"], ["dmg_buff_aura", "Damage aura"], ["firerate_buff_aura", "Attack speed aura"],
+  ["armor_buff_aura", "Armor aura"], ["slow_aura", "Slow aura"], ["burn_aura", "Burn aura"], ["multi_harvest", "Multi harvest"], ["harvest_aura", "Harvest aura"]];
+const PAD_KEYS = new Set(PAD_STATS.map(([k]) => k));
 /** The letter upgrades you have now, including ones picked while the upgrades dialog is still open. */
 const lettersNow = () => statsLate || DB.activeUpgrades;
 const pickLetters = (w, from) => Object.fromEntries([...new Set(w)].filter((ch) => from[ch]).map((ch) => [ch, from[ch].slice()]));
@@ -50,7 +60,8 @@ function readMade(raw) {
     if (!m || !isWord(m.w) || !Number.isInteger(m.id) || m.id < 1 || seen.has(m.id)) continue;
     seen.add(m.id);
     const near = Array.isArray(m.near) ? [...new Set(m.near)].filter((n) => Number.isInteger(n) && n !== m.id) : [];
-    out.push(madeItem(m.id, m.w, { on: Number.isInteger(m.on) ? m.on : 0, gone: !!m.gone, slot3: !!m.slot3, start: !!m.start, one: !!m.one, up: readLetters(m.up, m.w), near }));
+    out.push(madeItem(m.id, m.w, { on: Number.isInteger(m.on) ? m.on : 0, gone: !!m.gone, slot3: !!m.slot3, start: !!m.start, one: !!m.one, up: readLetters(m.up, m.w), near,
+      pad: PAD_KEYS.has(m.pad) ? m.pad : "", lonely: !!m.lonely, nodes: Number.isInteger(m.nodes) ? Math.min(20, Math.max(0, m.nodes)) : 0 }));
   }
   for (const m of out) {
     if (m.on && !seen.has(m.on)) m.on = 0;
@@ -204,7 +215,7 @@ function renderBoard() {
   syncFind();
   renderLimits();
   if (hadFocus) {
-    const same = hadFocus.item ? `[data-item="${hadFocus.item}"]` : hadFocus.act ? `[data-act="${hadFocus.act}"]` : hadFocus.up ? `[data-up="${hadFocus.up}"]` : hadFocus.star ? `[data-star="${hadFocus.star}"]` : hadFocus.find ? `[data-find="${hadFocus.find}"]` : hadFocus.near ? `[data-near="${hadFocus.near}"]` : "";
+    const same = hadFocus.item ? `[data-item="${hadFocus.item}"]` : hadFocus.act ? `[data-act="${hadFocus.act}"]` : hadFocus.up ? `[data-up="${hadFocus.up}"]` : hadFocus.star ? `[data-star="${hadFocus.star}"]` : hadFocus.find ? `[data-find="${hadFocus.find}"]` : hadFocus.near ? `[data-near="${hadFocus.near}"]` : hadFocus.pad !== undefined ? "select[data-pad]" : "";
     const next = (same && el.querySelector(same)) || (boardPick && el.querySelector(`[data-item="${boardPick}"]`)) || el.querySelector("button");
     if (next) next.focus({ preventScroll: true });
   }
@@ -247,7 +258,7 @@ function boardActionsHtml(cur, isMod, rules) {
     button("gone", "GONE", `Destroyed or deleted in the game. It stays in your words made.${rules.back ? " Its mods come back to you on this level." : ""}`);
   }
   button("remove", "REMOVE", "Added by mistake: take the word off your list");
-  return `<div class="b-row b-actions"><b class="small">${name}</b>${acts.join("")}${hint ? `<span class="small muted">${hint}</span>` : ""}${letterLineHtml(cur)}${isMod ? "" : statLineHtml(cur) + auraLineHtml(cur) + classLine(buildingRecord(cur)) + findButtonsHtml(cur, rules)}</div>`;
+  return `<div class="b-row b-actions"><b class="small">${name}</b>${acts.join("")}${hint ? `<span class="small muted">${hint}</span>` : ""}${letterLineHtml(cur)}${isMod ? "" : statLineHtml(cur) + boostLineHtml(cur) + auraLineHtml(cur) + classLine(buildingRecord(cur)) + findButtonsHtml(cur, rules)}</div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -285,7 +296,9 @@ function boardClick(id) {
 function boardAction(act) {
   const cur = boardItem(boardPick), run = state.run;
   if (!cur) return;
-  if (act === "slot3" || act === "start" || act === "one") { cur[act] = !cur[act]; return boardChanged(); }
+  if (act === "slot3" || act === "start" || act === "one" || act === "lonely") { cur[act] = !cur[act]; return boardChanged(); }
+  if (act === "top") { run.top = run.top === cur.id ? 0 : cur.id; return boardChanged(); }
+  if (act === "nodes-" || act === "nodes+") { cur.nodes = Math.min(20, Math.max(0, cur.nodes + (act === "nodes+" ? 1 : -1))); return boardChanged(); }
   if (act === "unplace") { cur.on = 0; return boardChanged(); }
   const mods = modsOn(cur);
   boardPick = 0;
@@ -297,6 +310,7 @@ function boardAction(act) {
   // remove
   for (const m of run.made) if (m.on === cur.id) { m.on = 0; m.gone = false; }
   for (const m of run.made) m.near = m.near.filter((n) => n !== cur.id);
+  if (run.top === cur.id) run.top = 0;
   run.made = run.made.filter((m) => m !== cur);
   run.meta = run.meta.filter((m) => !m.on.includes(cur.id));
   madeWordsChanged();
@@ -306,6 +320,12 @@ function bindBoard() {
   bindMeta();
   let sure = 0;
   const clear = $("btn-made-clear"), calm = () => { clearTimeout(sure); sure = 0; clear.textContent = "CLEAR"; };
+  $("board").addEventListener("change", (e) => {
+    const sel = e.target.closest("select[data-pad]"), m = sel && boardItem(boardPick);
+    if (!m) return;
+    m.pad = PAD_KEYS.has(sel.value) ? sel.value : "";
+    boardChanged();
+  });
   $("board").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
