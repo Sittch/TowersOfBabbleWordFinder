@@ -782,12 +782,14 @@ function renderLevelResults() {
 // ---------------------------------------------------------------------------
 // Starting a level
 // ---------------------------------------------------------------------------
-/** What starting a new level would clear, as text for the warning. Talents are permanent, so they stay. */
-function levelProgress() {
+/** What starting a new level would clear, as text for the warning. Talents are permanent, so they stay.
+    With reset, the level and its starting buildings stay, and its quests go back to how they start. */
+function levelProgress(reset = false) {
   const run = state.run, out = [], n = (c, one, many = `${one}s`) => { if (c) out.push(`${c} ${c === 1 ? one : many}`); };
-  if (run.level) out.push(`Level ${run.level.word.toUpperCase()} and its quests`);
+  if (reset) { if (state.quests.some((q, i) => JSON.stringify(q) !== JSON.stringify(levelQuest(i))) || run.claimed) out.push("Quest progress"); }
+  else if (run.level) out.push(`Level ${run.level.word.toUpperCase()} and its quests`);
   else n(state.quests.filter((q) => q.kind).length, "quest");
-  n(run.made.length, "word made", "words made");
+  n(run.made.filter((m) => !reset || !m.start).length, "word made", "words made");
   n(Object.keys(state.letterUpgrades).length, "letter upgrade");
   n(run.harvest, "harvest upgrade");
   n(run.relics.length, "relic");
@@ -795,10 +797,11 @@ function levelProgress() {
   return out;
 }
 /** Ask before clearing; resolves to whether to go ahead. */
-function confirmNewLevel(info, items) {
+function confirmNewLevel(info, items, reset = false) {
   const dlg = $("dlg-new-level");
-  $("nl-title").textContent = info ? `Start ${info.word.toUpperCase()}?` : "Start a new level?";
-  $("btn-nl-go").textContent = info ? "CLEAR AND START" : "CLEAR EVERYTHING";
+  $("nl-title").textContent = reset ? `Reset ${info.word.toUpperCase()}?` : info ? `Start ${info.word.toUpperCase()}?` : "Start a new level?";
+  $("nl-lead").textContent = reset ? "This starts the level over, keeping your starting buildings. It clears:" : "This clears everything from your current level:";
+  $("btn-nl-go").textContent = reset ? "RESET LEVEL" : info ? "CLEAR AND START" : "CLEAR EVERYTHING";
   $("nl-list").innerHTML = items.map((t) => `<li>${escapeHtml(t)}</li>`).join("");
   $("chk-nl-skip").checked = false;
   dlg.returnValue = "";
@@ -809,14 +812,21 @@ function confirmNewLevel(info, items) {
     done(go);
   }, { once: true }));
 }
-async function startLevel(info) {
-  const items = levelProgress();
+/** Start a level, or with reset, start the current one over: only the level, its starting buildings, and talents stay. */
+async function startLevel(info, reset = false) {
+  const items = levelProgress(reset);
   // Picking a level with nothing else set up is the start of that level, so the letters already typed stay.
-  const clearLetters = !info || items.length > 0;
+  const clearLetters = reset || !info || items.length > 0;
   if (clearLetters && $("inp-letters").value.trim()) items.push("Your available letters");
-  if (items.length && !state.skipLevelWarning && !(await confirmNewLevel(info, items))) return false;
+  if (items.length && !state.skipLevelWarning && !(await confirmNewLevel(info, items, reset))) return false;
   const keep = state.run;
   state.run = { ...emptyRun(), levelFilter: keep.levelFilter, talentsOn: keep.talentsOn, talents: keep.talents, communal: keep.communal, level: info };
+  if (reset) {
+    // Starting buildings as the level gives them: no mods, no quest slot, nothing lost yet.
+    const starters = keep.made.filter((m) => m.start), ids = new Set(starters.map((m) => m.id));
+    state.run.made = starters.map((m) => ({ ...m, on: 0, gone: false, slot3: false, near: m.near.filter((id) => ids.has(id)) }));
+    state.run.starterOnly = keep.starterOnly;
+  }
   if (clearLetters) {
     clearSearch();
     updateLetterCount();
@@ -824,7 +834,8 @@ async function startLevel(info) {
   if (isVoid(info) && !$("inp-letters").value.trim()) {
     $("inp-letters").value = startingLetters(info);
     updateLetterCount();
-    toast("Filled in your starting letters", "ok");
+    // The game deals the talents' extra slots from the same seeded draw (DealStartingHand), so they're included here.
+    toast(rackBonus() ? `Filled in your starting letters, with ${rackBonus()} from CLEVER and BRILLIANT` : "Filled in your starting letters. Have CLEVER or BRILLIANT? Turn them on under Upgrades, Talents to add their tiles", "ok");
   }
   state.applied = formSnapshot();
   updatePending();
@@ -997,6 +1008,7 @@ function bonusesChanged() {
 function renderLevelPanel() {
   const run = state.run, L = run.level, bar = $("level-bar");
   bar.hidden = !L;
+  $("btn-level-reset").hidden = !L;
   $("level-top").classList.toggle("has-level", !!L);
   $("lbl-level-btn").textContent = L ? "CHANGE LEVEL" : "LEVEL SELECT";
   $("lbl-level-sub").hidden = !!L;

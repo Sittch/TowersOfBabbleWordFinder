@@ -3210,6 +3210,7 @@ function bindQuestEvents() {
   $("quest-flags").addEventListener("click", (e) => { const b = e.target.closest("[data-qf]"); if (b) toggleQuestFilter(+b.dataset.qf); });
   $("btn-qf-mode").addEventListener("click", () => { state.questAll = !state.questAll; savePrefs(); runSearch(true); });
   $("btn-quest-reset").addEventListener("click", () => startLevel(null));
+  $("btn-level-reset").addEventListener("click", () => { if (state.run.level) startLevel(state.run.level, true); });
   $("chk-nl-warn").addEventListener("change", (e) => { state.skipLevelWarning = !e.target.checked; savePrefs(); });
 }
 

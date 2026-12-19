@@ -65,6 +65,7 @@
       <div id="level-top" class="level-top">
         <div id="level-bar" class="level-bar" hidden></div>
         <button type="button" id="btn-level" class="level-btn" title="Find a level and apply its restrictions and quests"><span id="lbl-level-btn">LEVEL SELECT</span><small id="lbl-level-sub">Pick the level you're playing to apply its restrictions and quests</small></button>
+        <button type="button" id="btn-level-reset" class="pill big" title="Start this level over: clear everything except the level and your starting buildings" hidden>RESET LEVEL</button>
         <button type="button" id="btn-quest-reset" class="pill big" title="Clear your letters, words made, quests, and upgrades for a new level">NEW LEVEL</button>
       </div>
       <div class="upg-bar">
@@ -323,6 +324,7 @@
         <dt>Auras</dt><dd>Click a building to see its stats and the buildings with damage, attack speed, armor, heal, or harvest auras. Click each one whose aura reaches it (there's no map, so you say which). Its stats and secret classes then include those auras, with <b>AURAL</b>, <b>RECEPTIVE</b>, <b>SYNERGISTIC</b>, and the <b>Support</b> class counted.</dd>
         <dt>Meta words</dt><dd>Switch to <b>META</b> and click buildings in order. Click one of your letters instead to plan a new building there. Then <b>FIND</b> lists the buildings you could make for that spot, and <b>USE</b> fills it in.</dd>
         <dt>New level</dt><dd>Clears your letters, filters, words made, quests, and upgrades. Talents, favorites, and used-word checks stay.</dd>
+        <dt>Reset level</dt><dd>Shown once you pick a level. Starts it over: clears the same things as <b>NEW LEVEL</b>, but keeps the level and your starting buildings (★), and puts its quests back as they start.</dd>
       </dl></details>
       <details class="help-sec"><summary>Searching and filters</summary><dl>
         <dt>Advanced</dt><dd>Under your letters. Holds the Contains, Starts, Ends, and Length filters.</dd>
@@ -361,7 +363,7 @@
   <dialog id="dlg-new-level" class="dialog" aria-labelledby="nl-title">
     <form method="dialog" class="dialog-inner">
       <h2 id="nl-title"></h2>
-      <p class="small">This clears everything from your current level:</p>
+      <p class="small" id="nl-lead">This clears everything from your current level:</p>
       <ul id="nl-list" class="nl-list"></ul>
       <p class="small muted">Your talents, favorites, and used-word checks stay. This can't be undone.</p>
       <label class="check"><input type="checkbox" id="chk-nl-skip"> Don't show this again</label>
