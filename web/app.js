@@ -117,9 +117,22 @@ const nf = new Intl.NumberFormat("en-US");
 const fmtInt = (n) => nf.format(n);
 const cmpStr = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-function lighten(color, amount = 0.82) {
+const isDark = () => document.documentElement.dataset.theme === "dark";
+const mixHex = (color, to, amount) => {
   const ch = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-  return "#" + ch.map((c) => Math.round(c + (255 - c) * amount).toString(16).padStart(2, "0")).join("");
+  return "#" + ch.map((c, i) => Math.round(c + (to[i] - c) * amount).toString(16).padStart(2, "0")).join("");
+};
+/** A pale tint of a color for a chip's background (a deep one in dark mode). */
+function lighten(color, amount = 0.82) {
+  return isDark() ? mixHex(color, [37, 43, 52], 0.68) : mixHex(color, [255, 255, 255], amount);
+}
+/** A color for text: as is in light mode, lighter in dark mode so it can be read. */
+const ink = (color) => (isDark() ? mixHex(color, [255, 255, 255], 0.42) : color);
+
+const THEME_KEY = "tob-word-finder:theme";
+function setTheme(dark) {
+  if (dark) document.documentElement.dataset.theme = "dark"; else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem(THEME_KEY, dark ? "dark" : "light"); } catch { /* ignore */ }
 }
 
 /** Python's round(): round half to even. */
@@ -503,6 +516,13 @@ const critOf = (specials) => { for (const [n, v] of specials) if (n === "crit") 
 class UnitRecord {
   constructor(u) {
     const w = String(u.word || "").trim().toLowerCase();
+    const k0 = normalizeKind(u.kind);
+    this.mastered = false;
+    if ((k0 === "TOWER" || k0 === "HARVESTER") && isMasteredWord(w)) {
+      this._unmastered = u; // to undo it
+      u = masteredUnit(u, k0);
+      this.mastered = true;
+    }
     this.word = w;
     this.upper = w.toUpperCase();
     this.length = w.length;
@@ -1972,7 +1992,7 @@ function unitHeaderHtml(rec, { chevron, preview, open }) {
       <div class="unit-left">
         <div class="unit-title">
           <button type="button" class="heart${fav ? " on" : ""}" data-action="fav" title="${fav ? "Remove from" : "Add to"} favorites" aria-label="Favorite ${rec.word}">${fav ? "♥" : "♡"}</button>
-          ${wordTitleHtml(rec, `unit-word c-${m.cls}`)}<span class="unit-kind c-${m.cls}">(${m.display})</span>${usedMark(rec)}${wordTagsHtml(rec)}
+          ${wordTitleHtml(rec, `unit-word c-${m.cls}`)}<span class="unit-kind c-${m.cls}">(${m.display})</span>${masteryMark(rec)}${usedMark(rec)}${wordTagsHtml(rec)}
         </div>
         ${previewHtml}
       </div>
@@ -1999,7 +2019,7 @@ function unitHtml(rec, stat) {
 
 function comboHtml(combo, key) {
   const open = state.openCombos.has(key);
-  const words = combo.map((r, i) => `${i ? '<span class="plus">+</span>' : ""}<span class="combo-word">${wordTitleHtml(r, `w c-${r.meta.cls}`)}<span class="k c-${r.meta.cls}">(${r.meta.display})</span>${usedMark(r)}${wordTagsHtml(r)}</span>`).join("");
+  const words = combo.map((r, i) => `${i ? '<span class="plus">+</span>' : ""}<span class="combo-word">${wordTitleHtml(r, `w c-${r.meta.cls}`)}<span class="k c-${r.meta.cls}">(${r.meta.display})</span>${masteryMark(r)}${usedMark(r)}${wordTagsHtml(r)}</span>`).join("");
   const total = combo.reduce((s, r) => s + r.wordValue, 0);
   const details = open
     ? `<div class="combo-details">${combo.map((r) => `<div class="combo-unit k-${r.meta.cls}" data-word="${r.word}">${unitHeaderHtml(r, { chevron: false })}${detailsHtml(r)}</div>`).join("")}</div>`
@@ -2071,7 +2091,7 @@ function detailsHtml(rec) {
       h.push(lineHtml(fmtDelta(op, val), prettyName(stat), extra));
     }
   }
-  h.push(bonusNoteHtml(rec), classDetailsHtml(rec));
+  h.push(masteryDetailsHtml(rec), bonusNoteHtml(rec), classDetailsHtml(rec));
   if (rec.hasLetterUpgrade && Object.keys(DB.activeUpgrades).length && !isHidden("letters")) h.push(upgradeBreakdownHtml(rec));
   h.push(semanticSectionHtml(rec));
   return `<div class="details">${h.join("")}</div>`;
@@ -2144,7 +2164,7 @@ function fillSemanticSection(el) {
   const chips = visible.map(([w, pct]) => {
     const p = DB.byWord.get(w);
     const color = p ? p.meta.color : (isMod ? KIND_META.TOWER : KIND_META.MOD).color;
-    return `<span class="sem-chip" style="border-color:${color}"><span style="color:${color}">${escapeHtml(w.toUpperCase())}</span><span class="sem-pct">+${semPct(pct)}%</span></span>`;
+    return `<span class="sem-chip" style="border-color:${color}"><span style="color:${ink(color)}">${escapeHtml(w.toUpperCase())}</span><span class="sem-pct">+${semPct(pct)}%</span></span>`;
   }).join("");
   const rem = filtered.length - visible.length;
   body.innerHTML = `<div class="sem-list">${chips}</div>${rem > 0
@@ -2695,7 +2715,7 @@ function fileLoader(statusId, label, load) {
 }
 
 function importUserData(text) {
-  let favorites = [], used = [], dictionary = null;
+  let favorites = [], used = [], dictionary = null, mastered = [];
   const trimmed = text.trim();
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
     const data = JSON.parse(text);
@@ -2706,6 +2726,7 @@ function importUserData(text) {
       used = data.used_words ?? [];
       if (!Array.isArray(used)) throw new Error("'used_words' must be a list of words.");
       if (typeof data.dictionary_url === "string") dictionary = data.dictionary_url;
+      if (Array.isArray(data.mastered_words)) mastered = data.mastered_words.filter((w) => typeof w === "string");
     } else throw new Error("User data must be a JSON object.");
     if ([...favorites, ...used].some((w) => typeof w !== "string")) throw new Error("Lists must only contain words.");
   } else {
@@ -2719,9 +2740,12 @@ function importUserData(text) {
     state.dictionaryUrl = normalizeDictionaryUrl(dictionary);
     saveJson(STORE.dictionary, state.dictionaryUrl);
   }
+  let nm = 0;
+  for (const w of mastered) { const c = w.trim().toLowerCase(); if (c && !isMasteredWord(c)) { masteryGoals.set(c, MASTERY_ALL); nm++; } }
+  if (nm) masteryChanged();
   syncControls();
   runSearch(false);
-  return `Imported ${fmtInt(nf2)} new favorites and ${fmtInt(nu)} new used words`;
+  return `Imported ${fmtInt(nf2)} new favorites and ${fmtInt(nu)} new used words${nm ? ` and ${fmtInt(nm)} mastered words` : ""}`;
 }
 
 /** Words the player has made: known_words.txt lines, or save.json's `sns_unlocked_v1` (same as the desktop app). */
@@ -2745,14 +2769,27 @@ async function importGameSave(input) {
   if (!files.length) return;
   try {
     const words = new Set();
-    for (const f of files) for (const w of gameSaveWords(await f.text(), f.name)) words.add(w);
-    if (!words.size) throw new Error("No made words were found in the selected file(s).");
-    const before = state.usedWords.size;
-    state.usedWords = words;
-    saveUsed();
+    let mastery = null;
+    for (const f of files) {
+      const text = await f.text();
+      for (const w of gameSaveWords(text, f.name)) words.add(w);
+      mastery = masteryFromSave(text) || mastery;
+    }
+    if (!words.size && !mastery) throw new Error("No made words were found in the selected file(s).");
+    const msgs = [];
+    if (words.size) {
+      const before = state.usedWords.size;
+      state.usedWords = words;
+      saveUsed();
+      msgs.push(`Used words replaced with ${fmtInt(words.size)} words from your game save (was ${fmtInt(before)})`);
+    }
+    if (mastery) {
+      const n = importMastery(mastery);
+      msgs.push(`${fmtInt(n)} mastered word${n === 1 ? "" : "s"}`);
+    }
     syncControls();
     runSearch(false);
-    toast(`Used words replaced with ${fmtInt(words.size)} words from your game save (was ${fmtInt(before)})`, "ok");
+    toast(msgs.join("; "), "ok");
   } catch (err) {
     toast(`Could not import game save: ${err.message}`, "err");
   }
@@ -2796,7 +2833,7 @@ function bindFileInputs() {
   onFile("file-user-data", ud);
 
   $("btn-export").addEventListener("click", () => {
-    const data = { version: 1, favorites: [...state.favorites].sort(), used_words: [...state.usedWords].sort(), dictionary_url: state.dictionaryUrl };
+    const data = { version: 1, favorites: [...state.favorites].sort(), used_words: [...state.usedWords].sort(), dictionary_url: state.dictionaryUrl, mastered_words: masteredWords() };
     const blob = new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -3271,6 +3308,7 @@ function bindEvents() {
       e.stopPropagation();
       if (a === "fav" && owner) return toggleFavorite(owner.dataset.word);
       if (a === "use" && owner) return useWord(owner.dataset.word);
+      if (a === "master" && owner) return setMastered(owner.dataset.word, !isMasteredWord(owner.dataset.word));
       if (a === "sem-more") {
         const sem = action.closest(".sem");
         semUi(sem.dataset.sem).limit += SEMANTIC_PAGE_SIZE;
@@ -3306,7 +3344,20 @@ function bindEvents() {
     fillSemanticSection(sem);
   });
 
-  $("btn-settings").addEventListener("click", () => { syncControls(); $("chk-nl-warn").checked = !state.skipLevelWarning; $("dlg-settings").showModal(); });
+  $("btn-settings").addEventListener("click", () => {
+    syncControls();
+    $("chk-nl-warn").checked = !state.skipLevelWarning;
+    $("chk-dark").checked = isDark();
+    renderMasterySettings();
+    $("dlg-settings").showModal();
+  });
+  $("chk-dark").addEventListener("change", (e) => {
+    setTheme(e.target.checked);
+    renderStatFilters();
+    renderBanner();
+    rerenderKeepScroll();
+  });
+  bindMastery();
   $("btn-help").addEventListener("click", () => $("dlg-help").showModal());
   for (const d of document.querySelectorAll("dialog")) {
     d.addEventListener("click", (e) => { if (e.target === d) d.close(); });

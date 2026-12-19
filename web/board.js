@@ -1,17 +1,18 @@
 /* Your board: the buildings made on this level and the mods on each. Loaded after extras.js, before app.js.
 
    state.run.made is the one list behind it, in the order the words were made:
-   { id, w, on, gone, slot3, start, one, up }
+   { id, w, on, gone, slot3, start, one, up, near }
    - on:    for a mod, the id of the building it sits on (0 = not placed)
    - gone:  destroyed or deleted in the game; still counts as a word made
    - slot3: has the major quest's bonus slot
    - start: a starting building; one: cursed with a single mod slot
    - up:    the letter upgrades it was made with, { letter: [key, tier, value] }; null = not known yet.
             The game stores these on a word when it's formed (LetterBuffs.Snapshot), so later ones don't change it
+   - near:  ids of the buildings whose auras reach this one (you say which; there is no map)
 
    Slot rules follow the game's Building.SlotCount, LevelModCap and CanAttach. */
 
-const madeItem = (id, w, extra) => ({ id, w, on: 0, gone: false, slot3: false, start: false, one: false, up: null, ...extra });
+const madeItem = (id, w, extra) => ({ id, w, on: 0, gone: false, slot3: false, start: false, one: false, up: null, near: [], ...extra });
 /** The letter upgrades you have now, including ones picked while the upgrades dialog is still open. */
 const lettersNow = () => statsLate || DB.activeUpgrades;
 const pickLetters = (w, from) => Object.fromEntries([...new Set(w)].filter((ch) => from[ch]).map((ch) => [ch, from[ch].slice()]));
@@ -48,9 +49,13 @@ function readMade(raw) {
   for (const m of raw.made) {
     if (!m || !isWord(m.w) || !Number.isInteger(m.id) || m.id < 1 || seen.has(m.id)) continue;
     seen.add(m.id);
-    out.push(madeItem(m.id, m.w, { on: Number.isInteger(m.on) ? m.on : 0, gone: !!m.gone, slot3: !!m.slot3, start: !!m.start, one: !!m.one, up: readLetters(m.up, m.w) }));
+    const near = Array.isArray(m.near) ? [...new Set(m.near)].filter((n) => Number.isInteger(n) && n !== m.id) : [];
+    out.push(madeItem(m.id, m.w, { on: Number.isInteger(m.on) ? m.on : 0, gone: !!m.gone, slot3: !!m.slot3, start: !!m.start, one: !!m.one, up: readLetters(m.up, m.w), near }));
   }
-  for (const m of out) if (m.on && !seen.has(m.on)) m.on = 0;
+  for (const m of out) {
+    if (m.on && !seen.has(m.on)) m.on = 0;
+    m.near = m.near.filter((n) => seen.has(n));
+  }
   return out;
 }
 function addMade(words) {
@@ -199,7 +204,7 @@ function renderBoard() {
   syncFind();
   renderLimits();
   if (hadFocus) {
-    const same = hadFocus.item ? `[data-item="${hadFocus.item}"]` : hadFocus.act ? `[data-act="${hadFocus.act}"]` : hadFocus.up ? `[data-up="${hadFocus.up}"]` : hadFocus.star ? `[data-star="${hadFocus.star}"]` : hadFocus.find ? `[data-find="${hadFocus.find}"]` : "";
+    const same = hadFocus.item ? `[data-item="${hadFocus.item}"]` : hadFocus.act ? `[data-act="${hadFocus.act}"]` : hadFocus.up ? `[data-up="${hadFocus.up}"]` : hadFocus.star ? `[data-star="${hadFocus.star}"]` : hadFocus.find ? `[data-find="${hadFocus.find}"]` : hadFocus.near ? `[data-near="${hadFocus.near}"]` : "";
     const next = (same && el.querySelector(same)) || (boardPick && el.querySelector(`[data-item="${boardPick}"]`)) || el.querySelector("button");
     if (next) next.focus({ preventScroll: true });
   }
@@ -242,7 +247,7 @@ function boardActionsHtml(cur, isMod, rules) {
     button("gone", "GONE", `Destroyed or deleted in the game. It stays in your words made.${rules.back ? " Its mods come back to you on this level." : ""}`);
   }
   button("remove", "REMOVE", "Added by mistake: take the word off your list");
-  return `<div class="b-row b-actions"><b class="small">${name}</b>${acts.join("")}${hint ? `<span class="small muted">${hint}</span>` : ""}${letterLineHtml(cur)}${isMod ? "" : classLine(buildingRecord(cur)) + findButtonsHtml(cur, rules)}</div>`;
+  return `<div class="b-row b-actions"><b class="small">${name}</b>${acts.join("")}${hint ? `<span class="small muted">${hint}</span>` : ""}${letterLineHtml(cur)}${isMod ? "" : statLineHtml(cur) + auraLineHtml(cur) + classLine(buildingRecord(cur)) + findButtonsHtml(cur, rules)}</div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -291,6 +296,7 @@ function boardAction(act) {
   }
   // remove
   for (const m of run.made) if (m.on === cur.id) { m.on = 0; m.gone = false; }
+  for (const m of run.made) m.near = m.near.filter((n) => n !== cur.id);
   run.made = run.made.filter((m) => m !== cur);
   run.meta = run.meta.filter((m) => !m.on.includes(cur.id));
   madeWordsChanged();
@@ -306,6 +312,12 @@ function bindBoard() {
     if (b.dataset.item) return boardClick(+b.dataset.item);
     if (b.dataset.star) { const m = boardItem(+b.dataset.star); m.start = !m.start; return boardChanged(); }
     if (b.dataset.act) return boardAction(b.dataset.act);
+    if (b.dataset.near) {
+      const m = boardItem(boardPick), id = +b.dataset.near;
+      if (!m) return;
+      m.near = m.near.includes(id) ? m.near.filter((n) => n !== id) : [...m.near, id];
+      return boardChanged();
+    }
     if (b.dataset.up) {
       const m = boardItem(boardPick), ch = b.dataset.up;
       if (!m) return;

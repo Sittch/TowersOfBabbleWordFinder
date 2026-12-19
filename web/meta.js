@@ -27,7 +27,7 @@ function metaReads(m) {
 }
 
 // ---------------------------------------------------------------------------
-// Stats of a placed building: its word, upgrades, mods and meta words (not auras or neighbours)
+// Stats of a placed building: its word, upgrades, mods, meta words, and the auras you said reach it
 // ---------------------------------------------------------------------------
 /** [stat, "add" | "mult" | "grant", amount] that a meta word gives each of its buildings. */
 function metaGives(word) {
@@ -58,9 +58,82 @@ function metaGives(word) {
 }
 const PLAIN_STATS = new Set(["damage", "range", "attack_speed", "harvest_amount", "harvest_speed", "harvest_range", "toughness", "armor", "harvest_reduce"]);
 
-/** Everything on one building, for applyRunBonuses. */
-function buildingExtras(b, plusMod = null, plusSem = null) {
-  const mods = modsOn(b), x = { add: {}, mult: {}, grant: {}, harvAdd: 0, harvMult: 1, sem: 0, mods: 0 };
+// ---------------------------------------------------------------------------
+// Auras from other buildings (GameController.TickBuffAuras). There is no map, so you pick which buildings'
+// auras reach each one. Each aura in range adds, from its building's own aura value v:
+//   damage +0.24 * v / 12 (at most +200%), attack speed +0.35 * v / 12 (at most +200%), armor +2 * v / 12 (flat),
+//   harvest amount and speed +0.2 * v / 12 (at most +200%, harvesters only). AURAL makes them 1.5x, a SUPPORT
+//   building's armor aura is up to 2.5x, and RECEPTIVE gives 1.5x to buildings with no aura of their own.
+//   Heal, burn and slow auras work in combat, but a heal aura still counts for SYNERGISTIC.
+// ---------------------------------------------------------------------------
+const AURA_BUFFS = ["dmg_buff_aura", "firerate_buff_aura", "armor_buff_aura", "heal_aura", "harvest_aura"];
+/** What one building's auras give a building in range, or null if it has none of them. */
+function auraFrom(src) {
+  const r = buildingRecord(src, null, null, true);
+  if (!r) return null;
+  const v = (k) => { for (const [n, x] of r.specials) if (n === k) return x; return 0; };
+  if (!AURA_BUFFS.some((k) => v(k) > 0)) return null;
+  const k = state.run.relics.includes("aural") ? 1.5 : 1;
+  const support = r.classes.includes("support") ? 1 + 1.5 * Math.min(1, Math.max(0, r.kind === "HARVESTER" ? r.harvestAmount / 10 : r.damage / 100)) : 1;
+  return {
+    dmg: Math.min(2, (0.24 * v("dmg_buff_aura") / 12) * k), atk: Math.min(2, (0.35 * v("firerate_buff_aura") / 12) * k),
+    armor: ((2 * v("armor_buff_aura")) / 12) * k * support, harv: Math.min(2, (0.2 * v("harvest_aura") / 12) * k),
+    has: Object.fromEntries(AURA_BUFFS.map((n) => [n, v(n) > 0])),
+  };
+}
+/** What the auras that reach building b add up to. */
+function aurasOn(b) {
+  const out = { dmg: 0, atk: 0, armor: 0, harv: 0, count: 0, from: [] };
+  const harvester = (DB.byWord.get(b.w) || {}).kind === "HARVESTER";
+  for (const id of b.near || []) {
+    const s = boardItem(id);
+    if (!s || s.gone || s.id === b.id || isModWord(s.w)) continue;
+    const a = auraFrom(s);
+    if (!a) continue;
+    out.from.push(s);
+    out.dmg += a.dmg; out.atk += a.atk; out.armor += a.armor;
+    out.count += a.has.dmg_buff_aura + a.has.firerate_buff_aura + a.has.armor_buff_aura + a.has.heal_aura;
+    if (harvester && a.has.harvest_aura) { out.harv += a.harv; out.count++; }
+  }
+  return out;
+}
+const auraText = (a, harvester) => [
+  a.dmg ? `+${fmtNum(a.dmg * 100, 1)}% damage` : "", a.atk ? `+${fmtNum(a.atk * 100, 1)}% attack speed` : "",
+  a.armor ? `+${fmtNum(a.armor, 2)} armor` : "", harvester && a.harv ? `+${fmtNum(a.harv * 100, 1)}% harvest` : "",
+  a.has && a.has.heal_aura ? "heals" : "",
+].filter(Boolean).join(", ");
+
+/** The buildings with auras, to say which ones reach the picked building. */
+function auraLineHtml(b) {
+  const harvester = (DB.byWord.get(b.w) || {}).kind === "HARVESTER";
+  const chips = boardBuildings().filter((s) => s.id !== b.id).map((s) => {
+    const a = auraFrom(s);
+    if (!a) return "";
+    const on = b.near.includes(s.id), what = auraText(a, harvester) || "no effect on it";
+    return `<button type="button" class="b-aura${on ? " on" : ""}" data-near="${s.id}" aria-pressed="${on}" title="${on ? `${s.w.toUpperCase()}'s auras reach ${b.w.toUpperCase()}. Click if they don't` : `Click if ${s.w.toUpperCase()}'s auras reach ${b.w.toUpperCase()}`}">◎ ${s.w.toUpperCase()} <span class="b-aura-v">${escapeHtml(what)}</span></button>`;
+  }).filter(Boolean);
+  return chips.length ? `<div class="b-line"><span class="small muted">Auras that reach it:</span>${chips.join("")}</div>` : "";
+}
+/** The picked building's main stats, with what the auras add. */
+function statLineHtml(b) {
+  const r = buildingRecord(b), bare = b.near.length ? buildingRecord(b, null, null, true) : null;
+  if (!r) return "";
+  const part = (label, v, base, d = 2, unit = "") => {
+    if (v === null || v === undefined) return "";
+    const diff = base !== null && base !== undefined ? v - base : 0;
+    return `<span><span class="bold">${fmtNum(v, d)}${unit}</span> ${label}${Math.abs(diff) >= 0.005 ? ` <span class="pos tiny">(${diff > 0 ? "+" : ""}${fmtNum(diff, d)} auras)</span>` : ""}</span>`;
+  };
+  const g = (f) => (bare ? bare[f] : null);
+  const parts = r.kind === "TOWER"
+    ? [part("damage", r.damage, g("damage")), part("attack speed", r.attackSpeed, g("attackSpeed")), part("DPS", r.dps, g("dps")), part("range", r.range, null), part("HP", r.health, g("health"), 0), part("armor", r.armor, g("armor"))]
+    : [part("harvest", r.harvestAmount, g("harvestAmount")), part("harvest interval", r.harvestInterval, g("harvestInterval"), 3, "s"), part("range", r.harvestRange, null), part("HP", r.health, g("health"), 0), part("armor", r.armor, g("armor"))];
+  return `<div class="b-line b-stats">${parts.filter(Boolean).join('<span class="dot">·</span>')}</div>`;
+}
+
+/** Everything on one building, for applyRunBonuses. noAura leaves out the auras of other buildings. */
+function buildingExtras(b, plusMod = null, plusSem = null, noAura = false) {
+  const mods = modsOn(b), x = { add: {}, mult: {}, grant: {}, harvAdd: 0, harvMult: 1, sem: 0, mods: 0, aura: null };
+  if (!noAura && b.near && b.near.length) x.aura = aurasOn(b);
   const add = (k, v) => { x.add[k] = (x.add[k] || 0) + v; }, mult = (k, v) => { x.mult[k] = (x.mult[k] || 1) * v; };
   const grant = (k, v) => { x.grant[k] = (x.grant[k] || 0) + v; };
   for (const m of plusMod && plusMod.on !== b.id ? [...mods, plusMod] : mods) {
@@ -88,10 +161,10 @@ function buildingExtras(b, plusMod = null, plusSem = null) {
   return x;
 }
 /** A copy of the word's record with this building's own stats and classes, or null. */
-function buildingRecord(b, plusMod, plusSem) {
+function buildingRecord(b, plusMod, plusSem, noAura = false) {
   const r = madeRecord(b);
   if (!r || r.kind === "MOD") return null;
-  applyRunBonuses(r, runContext(true), buildingExtras(b, plusMod, plusSem), lettersOf(b));
+  applyRunBonuses(r, runContext(true), buildingExtras(b, plusMod, plusSem, noAura), lettersOf(b));
   r.classes = classesWithArmor(r, classReqScale());
   return r;
 }

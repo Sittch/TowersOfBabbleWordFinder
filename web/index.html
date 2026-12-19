@@ -34,6 +34,8 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap"></noscript>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="dark.css">
+  <script>try { if (localStorage.getItem("tob-word-finder:theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) { /* ignore */ }</script>
 </head>
 <body>
   <div class="shell">
@@ -195,7 +197,7 @@
 
     <footer class="footer muted small">
       Word data extracted from the game files of Towers of Babble by Everybody House Games. Fan-made tool, not affiliated with the developers.
-      Favorites, used words, upgrades, levels, and quests are saved in this browser.
+      Favorites, used words, mastered words, upgrades, levels, and quests are saved in this browser.
       Background: <i>The Tower of Babel</i> by Pieter Bruegel the Elder, about 1568 (public domain), recolored.
     </footer>
   </div>
@@ -206,6 +208,9 @@
         <h2>Settings &amp; data</h2>
         <button class="icon-btn" value="close" aria-label="Close">✕</button>
       </div>
+
+      <h3>Appearance</h3>
+      <label class="check"><input type="checkbox" id="chk-dark"> Dark mode</label>
 
       <h3>Your data</h3>
       <p class="small muted">Favorites and used words are stored in this browser. <b>USE</b> marks a word with a green check; click the check to remove it. Export them to back them up or move them to another device. The import also accepts the <code>user_data.json</code> file from the desktop app.</p>
@@ -221,6 +226,18 @@
         <button type="button" class="pill danger" id="btn-clear-favs">CLEAR FAVORITES</button>
         <button type="button" class="pill danger" id="btn-clear-used">CLEAR USED WORDS</button>
       </div>
+
+      <h3>Word mastery</h3>
+      <p class="small muted">A word you have mastered gets every stat that beats a plain tower or harvester pushed 40% further, and its special effects 40% stronger, as in the game. Add words here or with <b>★ MASTERED</b> in a word's details. <b>Import game save</b> with <code>save.json</code> also brings in your mastered words.</p>
+      <div class="row nowrap gap-sm">
+        <input id="inp-mastery" class="text-input grow upper" placeholder="Word you have mastered" spellcheck="false" autocomplete="off" autocapitalize="characters">
+        <button type="button" class="pill pill-blue" id="btn-mastery-add">ADD</button>
+      </div>
+      <div class="row wrap gap-sm" style="margin-top:8px">
+        <span class="badge" id="mastery-total">0 mastered words</span>
+        <button type="button" class="pill danger" id="btn-clear-mastery">CLEAR MASTERED WORDS</button>
+      </div>
+      <div class="mastery-list" id="mastery-list"></div>
 
       <h3>Dictionary link</h3>
       <p class="small muted">The query link the DEFINITION button opens. The word is added to the end of the link (or replaces <code>{word}</code> if included). Examples: <code>https://www.merriam-webster.com/dictionary/</code> or <code>https://en.wiktionary.org/wiki/</code>.</p>
@@ -289,6 +306,7 @@
         <dt><span class="cflag gained">▲ Thorns</span></dt><dd>Only has the class thanks to your upgrades</dd>
         <dt><span class="sflag">⚭ CASTLE +50%</span></dt><dd>Semantic bonus with a mod you haven't placed, or a building with a free mod slot</dd>
         <dt><span class="nflag">✕ BLOCKED</span></dt><dd>Not allowed by the level's restrictions</dd>
+        <dt><span class="mastery-mark">★</span></dt><dd>You've mastered this word: its stats include the mastery bonus. Add mastered words in Settings or in the word's details</dd>
         <dt><span class="used-mark">✓</span></dt><dd>You've used this word before, on any level. Click the check to remove it</dd>
       </dl>
 
@@ -301,6 +319,8 @@
         <dt>Words made</dt><dd>Words from this level only. It never includes words from your game save.</dd>
         <dt>Buildings, mods</dt><dd>Click a mod, then a building, to put it there. Full buildings and placed mods stop showing up in semantic matches, and <b>Fully modded</b> and <b>3 of a kind</b> count themselves. Click a building to mark it as gone or give it a third slot.</dd>
         <dt>Building limits</dt><dd>You can have 30 buildings, or 15 on some levels, plus any from the <b>EXPANSIVE</b> communal talent. A warning shows under Results when you have room for 2 or fewer, and on levels where you can't have more towers than harvesters. Mark buildings you lose as <b>GONE</b> to keep the count right.</dd>
+        <dt>Not yet cleared</dt><dd>In <b>Level select</b>, <b>NOT YET CLEARED</b> lists only levels nobody has cleared yet, and those levels are tagged. The Communal tab shows the communal quests' progress and each talent's level in the game, and <b>USE GAME LEVELS</b> sets your picks to match. This comes from the game's server, read once every 30 minutes for everyone, so it can be up to about half an hour behind.</dd>
+        <dt>Auras</dt><dd>Click a building to see its stats and the buildings with damage, attack speed, armor, heal, or harvest auras. Click each one whose aura reaches it (there's no map, so you say which). Its stats and secret classes then include those auras, with <b>AURAL</b>, <b>RECEPTIVE</b>, <b>SYNERGISTIC</b>, and the <b>Support</b> class counted.</dd>
         <dt>Meta words</dt><dd>Switch to <b>META</b> and click buildings in order. Click one of your letters instead to plan a new building there. Then <b>FIND</b> lists the buildings you could make for that spot, and <b>USE</b> fills it in.</dd>
         <dt>New level</dt><dd>Clears your letters, filters, words made, quests, and upgrades. Talents, favorites, and used-word checks stay.</dd>
       </dl></details>
@@ -326,12 +346,13 @@
         <dt>What to add</dt><dd>Letter upgrades, harvest upgrades, relics, quest rewards, and, if you like, permanent and communal talents.</dd>
         <dt>What changes</dt><dd>Every word's stats, sorting, filters, and secret classes include them.</dd>
         <dt>Letter upgrades</dt><dd>These only count for words made after you got them, so add each one before making your next word. Upgraded letters are colored on your buildings and mods. If one is wrong, click the building or mod to fix it. Starting buildings never get them.</dd>
-        <dt>Not included</dt><dd>Stats are for a newly placed building without mods, auras, or meta words.</dd>
+        <dt>Not included</dt><dd>Search results are for a newly placed building without mods, auras, or meta words. Your board includes them for buildings you made, but not boost pads (2x squares) or <b>SUPERSTAR</b>.</dd>
       </dl></details>
       <details class="help-sec"><summary>Spoilers and saved data</summary><dl>
         <dt>Spoilers</dt><dd>At the top. Turn off anything you'd rather discover yourself, such as secret classes, cursed words, upcoming quests, or Void level letters and relics. Talents, relics, and the quest table can be blurred until you click them.</dd>
         <dt>Used words</dt><dd>A lifetime list, separate from <b>Words made</b>. <b>HIDE USED</b> and <b>✓ USED</b> filter by it. Import it from your game save, or clear it, in Settings.</dd>
-        <dt>Saving</dt><dd>Everything is saved in this browser. Back up favorites and used words in Settings.</dd>
+        <dt>Word mastery</dt><dd>A mastered word gets every stat that beats a plain tower or harvester pushed 40% further, and its special effects 40% stronger, before letter upgrades. Mark words with <b>★ MASTERED</b> in their details, add them in Settings, or import them with your game save.</dd>
+        <dt>Saving</dt><dd>Everything is saved in this browser. Back up favorites, used words, and mastered words in Settings.</dd>
       </dl></details>
       <div class="row end"><button class="pill pill-blue" value="close">GOT IT</button></div>
     </form>
@@ -398,6 +419,7 @@
       </div>
       <div data-tab-panel="communal" hidden>
         <p class="small muted">Pick the communal talents you use and their current level in the game, up to 5. They stay when you start a new level. None of them change a building's stats; those marked <span class="in-stats">USED HERE</span> change other numbers in this app.</p>
+        <div id="communal-live"></div>
         <div id="communal-list" class="com-list"></div>
         <p id="communal-note" class="small muted" role="status"></p>
       </div>
@@ -434,8 +456,10 @@
           <select id="lv-class" class="text-input select sel-class" aria-label="Secret class" hidden></select></details>
         <div class="row wrap gap-sm"><span id="lv-rules" class="row wrap gap-sm"></span>
           <button type="button" id="lv-used" class="pill toggle used small-pill" title="Only levels whose word you have made before" hidden>✓ USED WORDS</button>
+          <button type="button" id="lv-uncleared" class="pill toggle small-pill" title="Only levels nobody has cleared yet (live, from the game)" hidden>NOT YET CLEARED</button>
           <button type="button" id="lv-clear" class="mini ghost">CLEAR FILTERS</button></div>
       </div>
+      <p id="lv-live" class="tiny muted lv-live" role="status"></p>
       <div id="lv-results" class="lv-results"></div>
     </form>
   </dialog>
@@ -478,8 +502,10 @@
   <script src="gamedata.js"></script>
   <script src="void.js"></script>
   <script src="extras.js"></script>
+  <script src="live.js"></script>
   <script src="board.js"></script>
   <script src="meta.js"></script>
+  <script src="mastery.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
