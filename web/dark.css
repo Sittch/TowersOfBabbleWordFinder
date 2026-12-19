@@ -268,3 +268,17 @@ html[data-theme="dark"] .uncleared-tag { background: #6f8bbd; color: #0e1520; }
 html[data-theme="dark"] .live-box { background: var(--card); border-color: var(--line); }
 html[data-theme="dark"] .live-bar { background: var(--sunken); }
 html[data-theme="dark"] .live-lv.none { background: #5b6370; }
+
+/* Settings */
+html[data-theme="dark"] .set-card,
+html[data-theme="dark"] #dlg-settings .file-row { background: var(--card); border-color: var(--line); }
+html[data-theme="dark"] .set-card.set-danger { background: #2a1f22; border-color: #5a3036; }
+html[data-theme="dark"] .set-row + .set-row { border-top-color: var(--line); }
+html[data-theme="dark"] .switch { background: #4a525e; }
+html[data-theme="dark"] .switch:checked { background: var(--orange); }
+
+/* Board buildings keep their tower / harvester color (the card rule above sets plain text) */
+html[data-theme="dark"] .b-card.c-tower { color: #ff8a4c; background: #2e2420; }
+html[data-theme="dark"] .b-card.c-harvester { color: #6cc070; background: #1f2a21; }
+html[data-theme="dark"] .b-card.c-tower.full { background: #3a2a22; }
+html[data-theme="dark"] .b-card.c-harvester.full { background: #22331f; }
