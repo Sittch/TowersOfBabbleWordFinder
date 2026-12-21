@@ -34,19 +34,34 @@ jobs:
         run: |
           mkdir -p out
           python3 - <<'EOF'
-          import base64, json, os, sys, time, urllib.request
+          import base64, json, os, sys, time, urllib.error, urllib.request
           key = os.environ.get("TOB_KEY", "").strip()
           if not key:
               sys.exit("The TOB_PUBLISHABLE_KEY secret is not set.")
           base = "https://teqwuucrklkepuagaxhp.supabase.co/rest/v1/rpc/"
 
-          def rpc(name):
+          def rpc(name, attempts=3):
               req = urllib.request.Request(base + name, data=b"{}", method="POST", headers={
                   "apikey": key, "Authorization": "Bearer " + key, "Content-Type": "application/json",
                   "User-Agent": "TowersOfBabbleWordFinder-live-data (every 30 minutes)",
               })
-              with urllib.request.urlopen(req, timeout=30) as resp:
-                  return json.load(resp)
+              # Retry only what may pass on a second try (server errors, rate limits, network trouble),
+              # waiting 10 s, then 30 s. A 4xx such as a bad key fails at once.
+              for attempt in range(1, attempts + 1):
+                  try:
+                      with urllib.request.urlopen(req, timeout=30) as resp:
+                          return json.load(resp)
+                  except urllib.error.HTTPError as e:
+                      if e.code < 500 and e.code != 429 or attempt == attempts:
+                          raise
+                      reason = f"HTTP {e.code}"
+                  except (urllib.error.URLError, TimeoutError) as e:
+                      if attempt == attempts:
+                          raise
+                      reason = str(e)
+                  wait = 10 if attempt == 1 else 30
+                  print(f"{name}: {reason}; retrying in {wait} s ({attempt}/{attempts - 1})", flush=True)
+                  time.sleep(wait)
 
           cleared = rpc("get_cleared_bitmap")
           communal = rpc("get_communal_state")
