@@ -43,6 +43,7 @@ static class ExtractLevels
     static int Main(string[] a)
     {
         string managed = a[0], dataDir = a[1], outDir = a[2];
+        MapSupply.Patch(Path.Combine(managed, "Assembly-CSharp.dll"));
         game = Assembly.LoadFrom(Path.Combine(managed, "Assembly-CSharp.dll"));
         string sa = Path.Combine(dataDir, "StreamingAssets");
         // units.json is one object per unit: {"word": "...", "kind": "...", ...}
@@ -80,8 +81,10 @@ static class ExtractLevels
         foreach (Match m in Regex.Matches(File.ReadAllText(Path.Combine(sa, "definitions.json")), "\"w\"\\s*:\\s*\"([^\"]+)\"")) defs[m.Groups[1].Value.ToLowerInvariant()] = tup;
         dF.SetValue(null, defs);
         var cwF = T("Data.CursedWords").GetField("_words", F);
-        object cw = cwF.GetValue(null);
-        if (cw == null) { cw = Activator.CreateInstance(cwF.FieldType); cwF.SetValue(null, cw); }
+        // The game reads these through Unity. Without them it never offers the CURSED WORDS major quest.
+        object cw = Activator.CreateInstance(cwF.FieldType); MethodInfo cwAdd = cwF.FieldType.GetMethod("Add");
+        foreach (string l in File.ReadAllLines(Path.Combine(sa, "cursed_words.txt")).Select(x => x.Trim()).Where(x => x.Length > 0 && x[0] != '#')) cwAdd.Invoke(cw, new object[] { l.ToLowerInvariant() });
+        cwF.SetValue(null, cw);
         string[] pool = File.ReadAllLines(Path.Combine(sa, "definition_quest_words.txt")).Select(x => x.Trim().ToLowerInvariant()).Where(x => x.Length > 0 && x[0] != '#').ToArray();
         qT.GetField("_definitionWords", F).SetValue(null, pool);
         string[] goals = (string[])qT.GetField("EightLetterWords", F).GetValue(null);
@@ -106,6 +109,9 @@ static class ExtractLevels
         // Exact chance of the "#% of drawn tiles become" rule on Void levels, whose starting letters are fixed (the text is rounded).
         var curse = new List<string>(); FieldInfo diffF = lmT.GetField("Difficulty", F), curseF = lmT.GetField("CurseChance", F);
         cacheT.SetValue(null, false);
+        // Levels whose map is short of what a HOLD quest asks for: which of the listed quests it has with BOUNTIFUL off, then at levels 1 to 5.
+        var picks = new List<string>();
+        MapSupply.Init(T);
         foreach (string word in words)
         {
             string up = word.ToUpperInvariant();
@@ -123,8 +129,8 @@ static class ExtractLevels
                 w.Write((ushort)ix);
             }
             w.Write((byte)((int)facM.Invoke(null, new object[] { seed }) | Convert.ToInt32(terM.Invoke(null, new object[] { seed })) << 4));
-            // Major quest: same steps as Quests.Init. HOLD quests also need enough of that resource on the
-            // map, which only the running game knows, so they are written as candidates before the fallback.
+            // Major quest: same steps as Quests.Init. HOLD quests also need enough of that resource on the map,
+            // so they are written with the next quest in line when the map can be short of it.
             var rng = new Random((seed ^ majorSalt) & int.MaxValue);
             var order = (IList)Activator.CreateInstance(listT); foreach (object k in majors) order.Add(k);
             shuf2.Invoke(null, new object[] { order, rng });
@@ -137,6 +143,16 @@ static class ExtractLevels
                 if (q == null) continue;
                 cand.Add(q);
                 if (!hold) break;
+            }
+            if (cand.Count > 1)
+            {
+                int[] pick = MapSupply.For(seed).Select(have => cand.FindIndex(q =>
+                {
+                    string k = fKind.GetValue(q).ToString();
+                    return !k.StartsWith("Hold") || have[k.Substring(4).ToLowerInvariant()] >= (int)fTarget.GetValue(q);
+                })).ToArray();
+                cand.RemoveRange(pick.Max() + 1, cand.Count - pick.Max() - 1);
+                if (pick.Max() > 0) picks.Add(Esc(word) + ":" + Esc(string.Concat(pick)));
             }
             w.Write((byte)cand.Count);
             foreach (object q in cand)
@@ -165,7 +181,7 @@ static class ExtractLevels
             w.Write(goal); w.Write(myst); w.Write((byte)seq.Count); w.Write(seq.ToArray());
         }
         string json = "{\"version\":2,\"factions\":" + Arr(names(facT)) + ",\"terrains\":" + Arr(names(terM.ReturnType)) + ",\"count\":" + words.Length + ",\"descs\":" + Arr(descs) + ",\"majors\":" + Arr(majorNames) + ",\"minors\":" + Arr(minorNames)
-            + ",\"goals\":" + Arr(goals) + ",\"mystery\":" + Arr(pool) + ",\"curse\":{" + string.Join(",", curse) + "},\"words\":" + Esc(string.Join(" ", words)) + "}";
+            + ",\"goals\":" + Arr(goals) + ",\"mystery\":" + Arr(pool) + ",\"curse\":{" + string.Join(",", curse) + "},\"majorPick\":{" + string.Join(",", picks) + "},\"words\":" + Esc(string.Join(" ", words)) + "}";
         byte[] j = Encoding.UTF8.GetBytes(json);
         var o = new MemoryStream(); var ow = new BinaryWriter(o);
         ow.Write(Encoding.ASCII.GetBytes("TOBL")); ow.Write(j.Length); ow.Write(j); ow.Write(body.ToArray());
@@ -176,6 +192,7 @@ static class ExtractLevels
         { string k = ((string)e["w"]).ToLowerInvariant(); if (want.Contains(k)) dd[k] = (string)e["d"]; }
         File.WriteAllText(Path.Combine(outDir, "mystery_defs.json"), "{" + string.Join(",", dd.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => Esc(x.Key) + ":" + Esc(x.Value))) + "}", new UTF8Encoding(false));
         Console.WriteLine(dd.Count + " mystery definitions");
+        Console.WriteLine(picks.Count + " levels with a map short of a HOLD quest's target");
         Console.WriteLine(words.Length + " levels, " + descs.Count + " restriction texts");
         Save(Path.Combine(outDir, "levels.bin.gz"), o.ToArray());
     }
