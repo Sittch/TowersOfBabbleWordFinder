@@ -161,7 +161,6 @@ html[data-theme="dark"] .offer-chip,
 html[data-theme="dark"] .com-lv,
 html[data-theme="dark"] .b-card.full,
 html[data-theme="dark"] .mini.undo-btn,
-html[data-theme="dark"] #inp-made:read-only { background: var(--sunken); color: var(--text); }
 html[data-theme="dark"] .sem-chip { background: var(--card); }
 html[data-theme="dark"] .mini.undo-btn { border-color: var(--pill-border); }
 html[data-theme="dark"] .com-lv { border-color: var(--pill-border); }

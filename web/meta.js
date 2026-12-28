@@ -287,18 +287,23 @@ function syncFind() {
 // ---------------------------------------------------------------------------
 // Spelling one: the Words made box in META mode
 // ---------------------------------------------------------------------------
-let spell = null; // null, or [{ ch, id }] in the order they were clicked; id 0 is a new building
+let spell = null; // null, or [{ ch, id }] in the order they stand; id 0 is a new building
+let spellRun = null; // the state.run it belongs to: picking a level starts over
+let spellEdit = 0; // id of the meta word being changed, 0 = a new one
+let spellFront = false; // clicked buildings and letters go before the first letter, not after the last
 let metaPick = 0;
 
 const initial = (b) => b.w[0];
 const metaText = () => spell.map((s) => s.ch).join("");
+/** Finished meta words, without the one being changed. */
+const otherMeta = () => liveMeta().filter((m) => !spell || m.id !== spellEdit);
 /** Buildings that can still join a meta word: each can be in one row and one column. */
-const metaFree = () => { const n = new Map(); for (const m of liveMeta()) for (const id of m.on) n.set(id, (n.get(id) || 0) + 1); return boardBuildings().filter((b) => (n.get(b.id) || 0) < 2); };
+const metaFree = () => { const n = new Map(); for (const m of otherMeta()) for (const id of m.on) n.set(id, (n.get(id) || 0) + 1); return boardBuildings().filter((b) => (n.get(b.id) || 0) < 2); };
 
 /** Why the spelled word can't be added, or "". */
 function spellProblem() {
   const text = metaText();
-  const ids = new Set(spell.map((s) => s.id)), clash = liveMeta().find((m) => m.on.filter((id) => ids.has(id)).length > 1);
+  const ids = new Set(spell.map((s) => s.id)), clash = otherMeta().find((m) => m.on.filter((id) => id && ids.has(id)).length > 1);
   return clash ? `This uses two buildings from ${clash.w.toUpperCase()}. A row and a column can share only one`
     : text.length >= META_MIN && !DB.byWord.has(text) ? `${text.toUpperCase()} isn't a word yet` : "";
 }
@@ -306,26 +311,61 @@ const spellReady = () => spell.length >= META_MIN && !spellProblem();
 
 function setSpell(on) {
   spell = on ? [] : null;
-  boardPick = metaPick = 0;
+  spellRun = state.run;
+  spellEdit = boardPick = metaPick = 0;
+  spellFront = false;
   $("inp-made").value = "";
   renderBoard();
-  if (!on) $("inp-made").focus();
+  if (!on || matchMedia("(hover: hover)").matches) $("inp-made").focus(); // on a phone the keyboard would cover the buildings
+}
+/** Change a meta word you already have. Letters whose building is gone become planned ones. */
+function editMeta(m, front) {
+  spell = m.on.map((id, i) => { const b = id && boardItem(id); return { ch: m.w[i], id: b && !b.gone ? id : 0 }; });
+  spellRun = state.run;
+  spellEdit = m.id;
+  spellFront = front;
+  boardPick = metaPick = 0;
+  $("inp-made").value = metaText();
+  renderBoard();
+  const box = $("inp-made"), at = front ? 0 : box.value.length;
+  box.focus();
+  box.setSelectionRange(at, at);
+}
+/** Letters typed in the box: the ones that didn't change keep their buildings, and new ones are planned. */
+function typeSpell() {
+  const text = $("inp-made").value.toLowerCase().replace(/[^a-z]/g, ""), old = spell;
+  let a = 0, z = 0;
+  while (a < old.length && a < text.length && old[a].ch === text[a]) a++;
+  while (z < old.length - a && z < text.length - a && old[old.length - 1 - z].ch === text[text.length - 1 - z]) z++;
+  spell = [...old.slice(0, a), ...[...text.slice(a, text.length - z)].map((ch) => ({ ch, id: 0 })), ...old.slice(old.length - z)];
+  metaPick = 0;
+  renderBoard();
+}
+function putLetter(s) {
+  if (spellFront) spell.unshift(s); else spell.push(s);
 }
 function syncMetaMode() {
-  const can = boardBuildings().length > 0 && !isHidden("meta_words");
-  if (!can) spell = null;
+  const can = !isHidden("meta_words");
   $("made-mode").hidden = !can;
   for (const b of $("made-mode").children) { const on = (b.dataset.mode === "meta") === !!spell; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }
-  $("inp-made").placeholder = spell ? "Click buildings…" : "Add by hand…";
-  $("inp-made").setAttribute("aria-label", spell ? "Meta word spelled so far" : "Add words made on this level");
-  $("inp-made").readOnly = !!spell;
+  $("inp-made").placeholder = spell ? "Type or click…" : "Add by hand…";
+  $("inp-made").setAttribute("aria-label", spell ? "Meta word: type it, or click buildings" : "Add words made on this level");
+  $("btn-made-add").textContent = spell && spellEdit ? "SAVE" : "ADD";
   $("btn-made-add").disabled = !!spell && !spellReady();
 }
+/** Before drawing: drop a spelled word that belongs to another level, and buildings that are gone. */
+function checkSpell() {
+  if (spell && (isHidden("meta_words") || spellRun !== state.run)) { spell = null; $("inp-made").value = ""; }
+  if (!spell) { spellEdit = 0; return; }
+  if (spellEdit && !state.run.meta.some((m) => m.id === spellEdit)) spellEdit = 0;
+  for (const s of spell) { const b = s.id && boardItem(s.id); if (s.id && (!b || b.gone)) s.id = 0; }
+}
 function spellClick(b) {
-  const at = spell.findIndex((s) => s.id === b.id);
+  const at = spell.findIndex((s) => s.id === b.id), open = spell.find((s) => !s.id && s.ch === initial(b));
   if (at >= 0) spell.splice(at, 1);
-  else if (metaFree().includes(b)) spell.push({ ch: initial(b), id: b.id });
-  else return toast(`${b.w.toUpperCase()} is already in two meta words, one across and one down`, "err");
+  else if (!metaFree().includes(b)) return toast(`${b.w.toUpperCase()} is already in two meta words, one across and one down`, "err");
+  else if (open) open.id = b.id; // a planned letter this building can stand for
+  else putLetter({ ch: initial(b), id: b.id });
   metaPick = 0;
   $("inp-made").value = metaText();
   renderBoard();
@@ -333,14 +373,16 @@ function spellClick(b) {
 function addMeta() {
   const why = spellProblem();
   if (why || !spellReady()) return toast(why || "Meta words need 3 or more buildings", "err");
-  const list = state.run.meta, w = metaText();
-  const m = { id: list.reduce((n, x) => Math.max(n, x.id), 0) + 1, w, on: spell.map((s) => s.id) };
-  list.push(m);
-  spell = []; // stay ready for the next one
+  const list = state.run.meta, w = metaText(), on = spell.map((s) => s.id), was = list.find((x) => x.id === spellEdit);
+  const m = was ? Object.assign(was, { w, on }) : { id: list.reduce((n, x) => Math.max(n, x.id), 0) + 1, w, on };
+  if (!was) list.push(m);
+  spell = was ? null : []; // after a new one, stay ready for the next
+  spellEdit = 0;
+  spellFront = false;
   metaPick = metaPlanned(m) ? m.id : 0; // a plan shows what it still needs
   $("inp-made").value = "";
   boardChanged();
-  toast(`${w.toUpperCase()} ${metaPlanned(m) ? "planned" : "added to your meta words"}`, "ok");
+  toast(`${w.toUpperCase()} ${metaPlanned(m) ? "planned" : was ? "saved" : "added to your meta words"}`, "ok");
 }
 
 // ---------------------------------------------------------------------------
@@ -364,10 +406,10 @@ function rackStarts() {
 function newLettersHtml() {
   const n = rackStarts(), text = metaText();
   const chips = [...n.keys()].sort().map((ch) => {
-    const word = text + ch, done = word.length >= META_MIN && DB.byWord.has(word);
+    const word = spellFront ? ch + text : text + ch, done = word.length >= META_MIN && DB.byWord.has(word);
     return `<button type="button" class="b-new${done ? " done" : ""}" data-new="${ch}" title="${fmtInt(n.get(ch))} ${n.get(ch) === 1 ? "building" : "buildings"} you can make start with ${ch.toUpperCase()}${done ? `. Completes ${word.toUpperCase()}` : ""}">+${ch.toUpperCase()}</button>`;
   }).join("");
-  return `<div class="b-row"><span class="field-lbl">Plan a new building</span>${chips || `<span class="small muted">${cleanRack($("inp-letters").value).length ? "Your letters can't make a building." : "Enter your available letters below to use them here."}</span>`}</div>`;
+  return `<div class="b-row"><span class="field-lbl">Plan a new building</span>${chips || `<span class="small muted">${cleanRack($("inp-letters").value).length ? "Your letters can't make a building. You can still type any letter above." : "Type the word above, or enter your available letters below to pick from them here."}</span>`}</div>`;
 }
 function planFor() {
   const m = seek && metaPick === seek.id ? state.run.meta.find((x) => x.id === seek.id) : null;
@@ -416,25 +458,33 @@ function metaActionsHtml() {
   const names = m.on.map((id, i) => (id ? boardItem(id).w.toUpperCase() : `${m.w[i].toUpperCase()}…`)).join(" · "), p = planFor();
   const find = m.on.map((id, i) => (id ? "" : `<button type="button" class="pill toggle small-pill${p && p.at === i ? " on" : ""}" data-seek="${i}" aria-pressed="${!!p && p.at === i}" title="List the ${m.w[i].toUpperCase()} buildings you can make. USE puts one here">FIND ${m.w[i].toUpperCase()} BUILDINGS</button>`)).join("");
   const line = metaPlanned(m) || metaWhole(m) ? `Each gets ${escapeHtml(metaReads(m).map(givesText).join(", "))}` : "Broken: one of its buildings is gone.";
-  return `<div class="b-row b-actions"><b class="small">${m.w.toUpperCase()}</b><button type="button" class="mini ghost" data-unmeta="${m.id}">REMOVE</button><span class="small muted">${names}</span><span class="small">${line}</span>${find ? `<div class="b-line"><span class="small muted">Still needs:</span>${find}${spell ? "" : `<span class="small muted">or click one you've already made.</span>`}</div>` : ""}</div>`;
+  return `<div class="b-row b-actions"><b class="small">${m.w.toUpperCase()}</b><button type="button" class="mini" data-extend="front" title="Add letters before ${m.w[0].toUpperCase()}">+ START</button><button type="button" class="mini" data-extend="end" title="Add letters after ${m.w[m.w.length - 1].toUpperCase()}">+ END</button><button type="button" class="mini ghost" data-unmeta="${m.id}">REMOVE</button><span class="small muted">${names}</span><span class="small">${line}</span>${find ? `<div class="b-line"><span class="small muted">Still needs:</span>${find}${spell ? "" : `<span class="small muted">or click one you've already made.</span>`}</div>` : ""}</div>`;
 }
 function spellHtml() {
   const text = metaText(), why = spellProblem();
-  const line = !spell.length ? `<span class="small muted">Click buildings, or letters for new ones, in the order they'd stand on the map.</span>`
+  const line = !spell.length ? `<span class="small muted">Type a word to plan it, or click buildings and letters in the order they'd stand on the map.</span>`
     : why ? `<span class="small ${why.endsWith("yet") ? "muted" : "b-why"}">${escapeHtml(why)}</span>`
     : spellReady() ? `<span class="small"><b>${text.toUpperCase()}</b> gives each building ${escapeHtml(givesText(text))}</span>`
     : `<span class="small muted">Click one again to take it out.</span>`;
-  return `<div class="b-row b-actions">${line}</div>`;
+  const side = (front, label) => `<button type="button" class="${spellFront === front ? "on" : ""}" data-side="${front ? "front" : "end"}" aria-pressed="${spellFront === front}">${label}</button>`;
+  const sides = spell.length ? `<span class="small muted">Clicks add to the</span><span class="seg" role="group" aria-label="Where clicked buildings and letters go">${side(true, "START")}${side(false, "END")}</span>` : "";
+  const was = state.run.meta.find((m) => m.id === spellEdit);
+  const fill = spell.some((s) => !s.id) && boardBuildings().length ? `<span class="small muted">Click a building to use it for a planned letter.</span>` : "";
+  return `<div class="b-row b-actions">${was ? `<b class="small">Changing ${was.w.toUpperCase()}</b>` : ""}${sides}${was ? `<button type="button" class="mini ghost" data-cancel-meta>CANCEL</button>` : ""}${line}${fill}</div>`;
 }
 
 function bindMeta() {
   $("find-note").addEventListener("click", () => { find.cls = find.sem = false; seek = null; renderBoard(); });
   $("made-mode").addEventListener("click", (e) => { const b = e.target.closest("[data-mode]"); if (b && (b.dataset.mode === "meta") !== !!spell) setSpell(!spell); });
+  $("inp-made").addEventListener("input", () => { if (spell) typeSpell(); });
   $("board").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-meta], [data-unmeta], [data-find], [data-new], [data-unplan], [data-seek]");
+    const b = e.target.closest("[data-meta], [data-unmeta], [data-find], [data-new], [data-unplan], [data-seek], [data-extend], [data-side], [data-cancel-meta]");
     if (!b) return;
+    if (b.dataset.extend) { const m = state.run.meta.find((x) => x.id === metaPick); return m && editMeta(m, b.dataset.extend === "front"); }
+    if (b.dataset.side) { spellFront = b.dataset.side === "front"; return renderBoard(); }
+    if (b.dataset.cancelMeta !== undefined) return setSpell(false);
     if (b.dataset.new || b.dataset.unplan) {
-      if (b.dataset.new) spell.push({ ch: b.dataset.new, id: 0 }); else spell.splice(+b.dataset.unplan, 1);
+      if (b.dataset.new) putLetter({ ch: b.dataset.new, id: 0 }); else spell.splice(+b.dataset.unplan, 1);
       metaPick = 0;
       $("inp-made").value = metaText();
       return renderBoard();
