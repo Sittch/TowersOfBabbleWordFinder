@@ -178,10 +178,12 @@ function renderBoard() {
   if (!pick || pick.gone) boardPick = 0;
   const cur = boardItem(boardPick), curMod = cur && isModWord(cur.w) ? cur : null, curB = cur && !curMod ? cur : null;
   const builds = boardBuildings(), loose = looseMods(), gone = made.filter((m) => m.gone && !(m.on && isModWord(m.w)));
+  checkSpell();
   if (spell) state.boardShut = false;
-  el.hidden = !made.length || state.boardShut;
+  const any = made.length || state.run.meta.length || spell;
+  el.hidden = !any || state.boardShut;
   const fold = $("btn-board");
-  fold.hidden = !made.length;
+  fold.hidden = !any;
   fold.textContent = state.boardShut ? `▸ ${builds.length + loose.length}` : "▾";
   fold.title = state.boardShut ? "Show your buildings" : "Hide your buildings";
   fold.setAttribute("aria-label", fold.title);
@@ -215,7 +217,7 @@ function renderBoard() {
   syncFind();
   renderLimits();
   if (hadFocus) {
-    const same = hadFocus.item ? `[data-item="${hadFocus.item}"]` : hadFocus.act ? `[data-act="${hadFocus.act}"]` : hadFocus.up ? `[data-up="${hadFocus.up}"]` : hadFocus.star ? `[data-star="${hadFocus.star}"]` : hadFocus.find ? `[data-find="${hadFocus.find}"]` : hadFocus.near ? `[data-near="${hadFocus.near}"]` : hadFocus.pad !== undefined ? "select[data-pad]" : "";
+    const same = hadFocus.item ? `[data-item="${hadFocus.item}"]` : hadFocus.act ? `[data-act="${hadFocus.act}"]` : hadFocus.up ? `[data-up="${hadFocus.up}"]` : hadFocus.star ? `[data-star="${hadFocus.star}"]` : hadFocus.find ? `[data-find="${hadFocus.find}"]` : hadFocus.near ? `[data-near="${hadFocus.near}"]` : hadFocus.side ? `[data-side="${hadFocus.side}"]` : hadFocus.new ? `[data-new="${hadFocus.new}"]` : hadFocus.pad !== undefined ? "select[data-pad]" : "";
     const next = (same && el.querySelector(same)) || (boardPick && el.querySelector(`[data-item="${boardPick}"]`)) || el.querySelector("button");
     if (next) next.focus({ preventScroll: true });
   }

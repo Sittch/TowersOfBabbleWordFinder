@@ -1046,7 +1046,7 @@ function renderLevelPanel() {
   const sb = $("btn-sem-only");
   sb.hidden = !run.made.length || isHidden("semantic");
   setToggle(sb, run.semOnly);
-  $("btn-made-clear").hidden = !run.made.length;
+  $("btn-made-clear").hidden = !run.made.length && !run.meta.length;
 }
 
 // ---------------------------------------------------------------------------

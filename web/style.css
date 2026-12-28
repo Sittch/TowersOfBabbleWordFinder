@@ -676,7 +676,6 @@ button.used-mark:hover { background: #b71c1c; }
 .b-at { margin-left: 6px; min-width: 17px; line-height: 17px; text-align: center; font-size: 10px; font-weight: 800; background: #1b1b1b; color: #fff; border-radius: 9999px; }
 .b-why { color: #b71c1c; font-weight: 700; }
 @media (max-width: 640px) { .seg button { min-height: 32px; } .b-meta i { line-height: 26px; min-width: 24px; } }
-#inp-made:read-only { background: #ececec; cursor: default; }
 
 /* Upcoming minor quests */
 .quest-next { background: #fff; border: 1.5px solid #c8c8c8; border-radius: 8px; padding: 8px 10px; }
