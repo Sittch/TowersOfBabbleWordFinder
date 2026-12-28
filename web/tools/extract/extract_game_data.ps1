@@ -14,8 +14,12 @@ New-Item -ItemType Directory -Force $tmp | Out-Null
 Copy-Item "$data\Managed\*.dll" $tmp -Force
 # These come from Windows' own .NET; the game's copies only work inside Unity.
 Get-ChildItem $tmp -Filter *.dll | Where-Object { $_.Name -match '^(mscorlib|System.*|Microsoft.*|Mono.*)\.dll$' } | Remove-Item
+$csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+# Takes the place of a library the extractor doesn't need (see UnityShim.cs).
+& $csc /nologo /optimize+ /target:library "/out:$tmp\com.lachee.discordrpc.runtime.dll" (Join-Path $PSScriptRoot 'UnityShim.cs')
+if ($LASTEXITCODE) { throw 'Compile failed' }
 $exe = Join-Path $tmp 'ExtractLevels.exe'
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /optimize+ /platform:x64 /r:System.Web.Extensions.dll "/out:$exe" (Join-Path $PSScriptRoot 'ExtractLevels.cs')
+& $csc /nologo /optimize+ /platform:x64 /r:System.Web.Extensions.dll "/out:$exe" (Join-Path $PSScriptRoot 'ExtractLevels.cs') (Join-Path $PSScriptRoot 'MapSupply.cs')
 if ($LASTEXITCODE) { throw 'Compile failed' }
 & $exe $tmp $data $out $Only
 if ($LASTEXITCODE) { throw 'Extraction failed' }

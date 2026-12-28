@@ -2937,8 +2937,8 @@ function questSlotHtml(i) {
     ? `<span class="q-complete">✓ COMPLETE</span><button type="button" class="mini undo-btn" data-q-action="undo" title="Mark this quest as not finished">UNDO</button>`
     : `<button type="button" class="mini done-btn" data-q-action="done" title="Mark this quest as finished and add its reward">✓ DONE</button>`) : "";
   if (done) extra.push(i === 0 ? rewardHtml(q) : minorRewardHtml());
-  const alts = i === 0 && state.run.level && state.run.level.majors.some((m) => m[0] === q.kind) ? state.run.level.majors.filter((m) => m[0] !== q.kind) : [];
-  if (alts.length && !done && !isHidden("quest_order")) extra.push(`<div class="tiny muted">Depends on how much the map holds. Not what you see in game?${alts.map((m) => ` <button type="button" class="linkish" data-q-alt="${m[0]}">Use ${escapeHtml(questLabel(m))}</button>`).join("")}</div>`);
+  const L = i === 0 && state.run.level, known = L && L.majorPick && L.majors.find((m) => m[0] === q.kind), alts = known ? otherMajors(L, known) : [];
+  if (alts.length && !done && !isHidden("quest_order")) extra.push(`<div class="tiny muted">Depends on your level of the BOUNTIFUL communal talent, set in Upgrades. Not what you see in game?${alts.map((m) => ` <button type="button" class="linkish" data-q-alt="${m[0]}">Use ${escapeHtml(questLabel(m))}</button>`).join("")}</div>`);
   const select = `<select class="text-input select" data-q="kind" aria-label="${SLOT_NAMES[i]}">${kindOptions(ids, q.kind)}</select>`;
   const guide = `<button type="button" class="q-help" data-q-guide title="All quests and their targets" aria-label="All quests and their targets">?</button>`;
   if (!def) return `<div class="qslot qs-${i} empty" data-slot="${i}"><span class="qflag qt-${i}">${SLOT_TAGS[i]}</span>${select}${i ? "" : guide}</div>`;

@@ -573,6 +573,7 @@ function parseLevels(buf) {
   texts.forEach((t, i) => { if (t.size === 1) templates[i] = [...t][0]; });
   const sideDesc = meta.descs.map((d) => /^Enemies (attack from|can spawn anywhere)/.test(d));
   const oneSide = meta.descs.length;
+  const picks = meta.majorPick || {};
   const self = {
     meta, words, n, tier, templates, counts,
     /** Letters a restriction such as "must start with the letter '?'" comes with. */
@@ -590,7 +591,7 @@ function parseLevels(buf) {
     templateOf: (id) => tmplOf[id],
     faction: (i) => bytes[off[i] + 1 + 2 * bytes[off[i]]] & 15,
     terrain: (i) => bytes[off[i] + 1 + 2 * bytes[off[i]]] >> 4,
-    hasMajor(i, kind) { let p = off[i] + 2 + 2 * bytes[off[i]]; for (let k = bytes[p++]; k > 0; k--, p += 4) if (bytes[p] === kind) return true; return false; },
+    hasMajor(i, kind) { const p = off[i] + 2 + 2 * bytes[off[i]], at = majorAt(picks[words[i]]); return at < bytes[p] && bytes[p + 1 + 4 * at] === kind; },
     info(i) {
       let p = off[i] + 1 + 2 * bytes[off[i]];
       const ex = bytes[p++], majors = [], minors = [];
@@ -600,6 +601,7 @@ function parseLevels(buf) {
       return {
         word: words[i], tier: tier[i], faction: meta.factions[ex & 15], terrain: meta.terrains[ex >> 4],
         descs: self.descIds(i).map((d) => meta.descs[d] ?? ONE_SIDE), majors, minors, goal, mystery,
+        ...(picks[words[i]] ? { majorPick: picks[words[i]], majorAt: majorAt(picks[words[i]]) } : {}),
         ...(meta.curse && meta.curse[words[i]] ? { curse: meta.curse[words[i]] } : {}),
       };
     },
@@ -751,6 +753,24 @@ function searchLevels() {
   return out;
 }
 
+/** Which of a level's listed majors it has. The game skips a HOLD quest when the map holds too little for it, and
+    BOUNTIFUL raises what the map holds, so pick has one digit for each talent level (0 = off). None = the first. */
+const majorAt = (pick) => (pick ? +pick[state.run.communal.node_bounty || 0] : 0);
+const levelMajor = (L) => L.majors[majorAt(L.majorPick)];
+/** The majors the level has at other BOUNTIFUL levels. */
+const otherMajors = (L, now) => [...new Set(L.majorPick || "")].map((n) => L.majors[+n]).filter((m) => m && m !== now);
+/** BOUNTIFUL changed: swap the major quest if the level now has another one, unless it's finished or you chose your own. */
+function syncMajor() {
+  const L = state.run.level, q = state.quests[0];
+  if (!L || !L.majorPick || L.majorAt === majorAt(L.majorPick)) return;
+  const old = L.majors[L.majorAt], now = levelMajor(L);
+  L.majorAt = majorAt(L.majorPick);
+  if (q.done || !old || q.kind !== old[0]) return;
+  state.quests[0] = questFromLevel(now[0]);
+  saveQuests();
+  renderQuests();
+  toast(`With that BOUNTIFUL level, the major quest is ${questLabel(now)}`, "ok");
+}
 const questLabel = ([kind, letter, target]) => questTitle(QUEST_KINDS[kind], { ...emptyQuest(), kind, letter, target });
 const minorLabel = (info, [kind]) => questTitle(QUEST_KINDS[kind], { ...emptyQuest(), kind, goal: info.goal });
 const levelMetaHtml = (info) => `<b style="color:${ink(DIFFICULTY_COLORS[TIERS[info.tier]])}">${TIERS[info.tier]}</b> · ${DISPLAY_WAVES[info.tier]} waves · ${escapeHtml(info.faction)} · ${escapeHtml(info.terrain)}`;
@@ -773,8 +793,8 @@ function renderLevelResults() {
   $("lv-count").textContent = `${fmtInt(found.length)} ${found.length === 1 ? "level" : "levels"}`;
   $("lv-results").innerHTML = shown.length ? shown.map((i) => {
     const info = LEVELS.info(i), rec = levelRecord(i), cls = rec ? rec.meta.cls : "tower";
-    const [first, ...rest] = info.majors.map(questLabel);
-    const maj = first ? first + (rest.length ? ` (or ${rest.join(", or ")} if the map has too little)` : "") : "";
+    const major = levelMajor(info), others = info.majorPick ? otherMajors(info, major) : [];
+    const maj = major ? questLabel(major) + (others.length ? ` (${others.map(questLabel).join(" or ")} at other BOUNTIFUL levels)` : "") : "";
     return `<div class="lv-row k-${cls}">
       <div class="row between"><div class="row wrap gap-sm"><span class="unit-word c-${cls}">${info.word.toUpperCase()}</span>${rec ? `<span class="unit-kind c-${cls}">(${rec.meta.display})</span>${classFlagsHtml(rec)}` : ""}${unclearedTag(levelUncleared(i))}<span class="small">${levelMetaHtml(info)}</span></div>
         <button type="button" class="mini" data-lv-pick="${i}">SELECT</button></div>
@@ -877,7 +897,7 @@ function questFromLevel(kind) {
   return q;
 }
 function levelQuest(slot) {
-  const L = state.run.level, m = slot === 0 ? L.majors[0] : L.minors[slot - 1];
+  const L = state.run.level, m = slot === 0 ? levelMajor(L) : L.minors[slot - 1];
   return m ? questFromLevel(m[0]) : emptyQuest();
 }
 
@@ -1003,6 +1023,7 @@ function claimMinor(slot, stat) {
 
 /** Something that changes stats changed: recompute, redraw. */
 function bonusesChanged() {
+  syncMajor();
   saveRun();
   applyLetterUpgrades(false);
   if (upgradesOpen()) return; // see finishUpgrades

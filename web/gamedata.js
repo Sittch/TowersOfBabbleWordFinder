@@ -164,7 +164,7 @@ const TALENT_ROWS = [
 const COMMUNAL_TALENTS = [
   ["build_limit", "EXPANSIVE", "+{0} building limit", [5, 8, 12, 16, 20], "Used for the building limit warning"],
   ["minor_quests", "DILIGENT", "+{0}% stats from minor quests", [25, 50, 75, 100, 125], "Used for minor quest rewards"],
-  ["node_bounty", "BOUNTIFUL", "resource nodes hold +{0}% resources", [10, 15, 20, 25, 30], ""],
+  ["node_bounty", "BOUNTIFUL", "resource nodes hold +{0}% resources", [10, 15, 20, 25, 30], "Decides some levels' HOLD quests"],
   ["hint_discount", "STUDIOUS", "hints cost {0}% less", [20, 30, 40, 50, 60], ""],
   ["thorns", "PRICKLY", "+{0}% thorns damage", [50, 100, 150, 200, 250], ""],
   ["burn_aura", "SCORCHING", "+{0}% burn aura damage", [15, 20, 25, 30, 35], ""],
