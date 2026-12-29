@@ -305,7 +305,7 @@ function spellProblem() {
   const text = metaText();
   const ids = new Set(spell.map((s) => s.id)), clash = otherMeta().find((m) => m.on.filter((id) => id && ids.has(id)).length > 1);
   return clash ? `This uses two buildings from ${clash.w.toUpperCase()}. A row and a column can share only one`
-    : text.length >= META_MIN && !DB.byWord.has(text) ? `${text.toUpperCase()} isn't a word yet` : "";
+    : text.length >= META_MIN && !DB.byWord.has(text) ? `${text.toUpperCase()} isn't a word. Add or change letters` : "";
 }
 const spellReady = () => spell.length >= META_MIN && !spellProblem();
 
@@ -337,9 +337,11 @@ function typeSpell() {
   let a = 0, z = 0;
   while (a < old.length && a < text.length && old[a].ch === text[a]) a++;
   while (z < old.length - a && z < text.length - a && old[old.length - 1 - z].ch === text[text.length - 1 - z]) z++;
+  addTyping = true;
   spell = [...old.slice(0, a), ...[...text.slice(a, text.length - z)].map((ch) => ({ ch, id: 0 })), ...old.slice(old.length - z)];
   metaPick = 0;
   renderBoard();
+  addTyping = false;
 }
 function putLetter(s) {
   if (spellFront) spell.unshift(s); else spell.push(s);
@@ -351,7 +353,32 @@ function syncMetaMode() {
   $("inp-made").placeholder = spell ? "Type or click…" : "Add by hand…";
   $("inp-made").setAttribute("aria-label", spell ? "Meta word: type it, or click buildings" : "Add words made on this level");
   $("btn-made-add").textContent = spell && spellEdit ? "SAVE" : "ADD";
-  $("btn-made-add").disabled = !!spell && !spellReady();
+  syncAdd();
+}
+/** Words in the box that the game doesn't have. */
+const unknownWords = () => (DB.byWord.size ? [...new Set($("inp-made").value.toLowerCase().match(/[a-z]+/g) || [])].filter((w) => !DB.byWord.has(w)) : []);
+function addProblem() {
+  if (spell) return spellProblem();
+  const bad = unknownWords().map((w) => w.toUpperCase());
+  return bad.length ? `${listText(bad.slice(0, 5))} ${bad.length > 1 ? "aren't words" : "isn't a word"} in the game` : "";
+}
+let addTyping = false, addTimer = 0;
+/** The ADD button and the note under it. While you type, a problem waits for a pause, so half a word isn't flagged. */
+function syncAdd() {
+  clearTimeout(addTimer);
+  const why = addProblem(), wait = why && addTyping, btn = $("btn-made-add"), note = $("add-note"), ready = spell && spellReady();
+  if (wait) addTimer = setTimeout(syncAdd, 600);
+  btn.classList.toggle("bad", !!why && !wait);
+  btn.disabled = !!spell && !ready && !why;
+  btn.title = why && !wait ? why : "";
+  const text = why ? (wait ? "" : `${why}.`)
+    : !spell ? ""
+    : ready ? `${metaText().toUpperCase()} gives each building ${givesText(metaText())}.`
+    : spell.length ? "Meta words need 3 or more letters."
+    : "Type a word to plan it, or click buildings and letters in the order they'd stand on the map.";
+  note.className = `add-note${why && !wait ? " bad" : ready ? " ok" : ""}`;
+  note.textContent = text || (spell ? "…" : ""); // in META mode the line stays, so the buildings below don't jump
+  note.hidden = !note.textContent;
 }
 /** Before drawing: drop a spelled word that belongs to another level, and buildings that are gone. */
 function checkSpell() {
@@ -372,7 +399,7 @@ function spellClick(b) {
 }
 function addMeta() {
   const why = spellProblem();
-  if (why || !spellReady()) return toast(why || "Meta words need 3 or more buildings", "err");
+  if (why || !spellReady()) return syncAdd();
   const list = state.run.meta, w = metaText(), on = spell.map((s) => s.id), was = list.find((x) => x.id === spellEdit);
   const m = was ? Object.assign(was, { w, on }) : { id: list.reduce((n, x) => Math.max(n, x.id), 0) + 1, w, on };
   if (!was) list.push(m);
@@ -461,22 +488,23 @@ function metaActionsHtml() {
   return `<div class="b-row b-actions"><b class="small">${m.w.toUpperCase()}</b><button type="button" class="mini" data-extend="front" title="Add letters before ${m.w[0].toUpperCase()}">+ START</button><button type="button" class="mini" data-extend="end" title="Add letters after ${m.w[m.w.length - 1].toUpperCase()}">+ END</button><button type="button" class="mini ghost" data-unmeta="${m.id}">REMOVE</button><span class="small muted">${names}</span><span class="small">${line}</span>${find ? `<div class="b-line"><span class="small muted">Still needs:</span>${find}${spell ? "" : `<span class="small muted">or click one you've already made.</span>`}</div>` : ""}</div>`;
 }
 function spellHtml() {
-  const text = metaText(), why = spellProblem();
-  const line = !spell.length ? `<span class="small muted">Type a word to plan it, or click buildings and letters in the order they'd stand on the map.</span>`
-    : why ? `<span class="small ${why.endsWith("yet") ? "muted" : "b-why"}">${escapeHtml(why)}</span>`
-    : spellReady() ? `<span class="small"><b>${text.toUpperCase()}</b> gives each building ${escapeHtml(givesText(text))}</span>`
-    : `<span class="small muted">Click one again to take it out.</span>`;
+  if (!spell.length && !spellEdit) return "";
   const side = (front, label) => `<button type="button" class="${spellFront === front ? "on" : ""}" data-side="${front ? "front" : "end"}" aria-pressed="${spellFront === front}">${label}</button>`;
-  const sides = spell.length ? `<span class="small muted">Clicks add to the</span><span class="seg" role="group" aria-label="Where clicked buildings and letters go">${side(true, "START")}${side(false, "END")}</span>` : "";
+  const sides = `<span class="small muted">Clicks add to the</span><span class="seg" role="group" aria-label="Where clicked buildings and letters go">${side(true, "START")}${side(false, "END")}</span>`;
   const was = state.run.meta.find((m) => m.id === spellEdit);
-  const fill = spell.some((s) => !s.id) && boardBuildings().length ? `<span class="small muted">Click a building to use it for a planned letter.</span>` : "";
-  return `<div class="b-row b-actions">${was ? `<b class="small">Changing ${was.w.toUpperCase()}</b>` : ""}${sides}${was ? `<button type="button" class="mini ghost" data-cancel-meta>CANCEL</button>` : ""}${line}${fill}</div>`;
+  const fill = spell.some((s) => !s.id) && boardBuildings().length ? `<span class="small muted">Click a building to use it for a planned letter.</span>` : `<span class="small muted">Click one again to take it out.</span>`;
+  return `<div class="b-row b-actions">${was ? `<b class="small">Changing ${was.w.toUpperCase()}</b>` : ""}${sides}${was ? `<button type="button" class="mini ghost" data-cancel-meta>CANCEL</button>` : ""}${fill}</div>`;
 }
 
 function bindMeta() {
   $("find-note").addEventListener("click", () => { find.cls = find.sem = false; seek = null; renderBoard(); });
   $("made-mode").addEventListener("click", (e) => { const b = e.target.closest("[data-mode]"); if (b && (b.dataset.mode === "meta") !== !!spell) setSpell(!spell); });
-  $("inp-made").addEventListener("input", () => { if (spell) typeSpell(); });
+  $("inp-made").addEventListener("input", () => {
+    if (spell) return typeSpell();
+    addTyping = true;
+    syncAdd();
+    addTyping = false;
+  });
   $("board").addEventListener("click", (e) => {
     const b = e.target.closest("[data-meta], [data-unmeta], [data-find], [data-new], [data-unplan], [data-seek], [data-extend], [data-side], [data-cancel-meta]");
     if (!b) return;
