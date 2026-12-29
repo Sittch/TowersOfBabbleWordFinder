@@ -78,7 +78,7 @@ html[data-theme="dark"] .advanced summary:hover,
 html[data-theme="dark"] .tier-btn:hover:not(:disabled) { background: var(--hover); }
 
 /* Blue buttons */
-html[data-theme="dark"] .pill-blue:hover, html[data-theme="dark"] .mini:not(.done-btn):not(.on):hover { background: #3570a6; }
+html[data-theme="dark"] .pill-blue:hover, html[data-theme="dark"] .mini:not(.done-btn):not(.on):not(.bad):hover { background: #3570a6; }
 html[data-theme="dark"] .pill-blue-dark { background: #1f6cb3; border-color: #4a8ac2; }
 html[data-theme="dark"] .pill-blue-dark:hover { background: #2a7cc8; }
 html[data-theme="dark"] .head-btn { background: var(--card); }
@@ -230,7 +230,7 @@ html[data-theme="dark"] .upg-choice { color: var(--text); }
 html[data-theme="dark"] .linkish, html[data-theme="dark"] .now .offer-n { color: var(--link); }
 html[data-theme="dark"] .fav-count { color: #ff6b5e; }
 html[data-theme="dark"] .pill.danger { border-color: #d9534a; color: var(--red-ink); }
-html[data-theme="dark"] .loading.error, html[data-theme="dark"] .err-text, html[data-theme="dark"] .b-why,
+html[data-theme="dark"] .loading.error, html[data-theme="dark"] .err-text,
 html[data-theme="dark"] .rule-chip.not .rule-mode { color: var(--red-ink); }
 html[data-theme="dark"] .loading.error { border-color: #d9534a; }
 html[data-theme="dark"] .q-complete, html[data-theme="dark"] .reward-done { color: var(--green-ink); }
@@ -282,3 +282,7 @@ html[data-theme="dark"] .b-card.c-harvester { color: #6cc070; background: #1f2a2
 html[data-theme="dark"] .b-card.c-tower.full { background: #3a2a22; }
 html[data-theme="dark"] .b-card.c-harvester.full { background: #22331f; }
 html[data-theme="dark"] .b-pad select { background: var(--card); border-color: var(--line); color: var(--text); }
+
+html[data-theme="dark"] .mini.bad { background: #c62828; border-color: #ef6c62; color: #fff; }
+html[data-theme="dark"] .add-note.ok { background: var(--t-green); border-color: #43a047; color: #9ad69d; }
+html[data-theme="dark"] .add-note.bad { background: var(--t-red); border-color: #c0443a; color: #ffb0a8; }

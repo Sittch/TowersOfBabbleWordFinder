@@ -513,10 +513,10 @@ function semFlagsHtml(r) {
   return `<span class="sflag" title="${escapeHtml(tip)}">⚭ ${hits[0][0].toUpperCase()} +${semPct(hits[0][1])}%${hits.length > 1 ? ` · ${hits.length - 1} more` : ""}</span>`;
 }
 
-function addMadeWords(text) {
+function addMadeWords(text, tell = true) {
   const words = text.toLowerCase().match(/[a-z]+/g) || [];
   const good = words.filter((w) => DB.byWord.has(w)), bad = words.filter((w) => !DB.byWord.has(w));
-  if (bad.length) toast(`Not in the word list: ${bad.slice(0, 5).join(", ").toUpperCase()}`, "err");
+  if (bad.length && tell) toast(`Not in the word list: ${bad.slice(0, 5).join(", ").toUpperCase()}`, "err");
   if (!good.length) return;
   addMade(good);
   madeWordsChanged();
@@ -1188,7 +1188,7 @@ function bindExtras() {
     const again = $("relic-next").querySelector(same);
     if (again) again.focus({ preventScroll: true });
   });
-  $("made-form").addEventListener("submit", (e) => { e.preventDefault(); if (spell) return addMeta(); addMadeWords($("inp-made").value); $("inp-made").value = ""; });
+  $("made-form").addEventListener("submit", (e) => { e.preventDefault(); if (spell) return addMeta(); const bad = unknownWords(); addMadeWords($("inp-made").value, false); $("inp-made").value = bad.join(", "); syncAdd(); });
   $("btn-sem-only").addEventListener("click", () => { state.run.semOnly = !state.run.semOnly; saveRun(); runSearch(true); });
   $("sel-class").addEventListener("change", (e) => { state.classFilter = e.target.value; runSearch(true); });
 

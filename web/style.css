@@ -674,7 +674,13 @@ button.used-mark:hover { background: #b71c1c; }
 .b-letter b { font-size: 16px; font-weight: 800; margin-right: 1px; }
 .b-letter:hover { background: #eeeeee; }
 .b-at { margin-left: 6px; min-width: 17px; line-height: 17px; text-align: center; font-size: 10px; font-weight: 800; background: #1b1b1b; color: #fff; border-radius: 9999px; }
-.b-why { color: #b71c1c; font-weight: 700; }
+.mini.bad { background: #c62828; border-color: #8e1515; color: #fff; }
+.mini.bad:hover { background: #a91f1f; }
+.add-note { margin: 6px 0; padding: 5px 10px; border: 1px solid #bdbdbd; border-radius: 6px; font-size: 13px; color: var(--muted); }
+.add-note[hidden] { display: none; }
+.add-note.ok { border-color: #2e7d32; color: #1b5e20; background: #e8f5e9; }
+.add-note.bad { border-color: #b71c1c; color: #8e1515; background: #fdecea; font-weight: 700; }
+.add-note.bad::before { content: "⚠ "; }
 @media (max-width: 640px) { .seg button { min-height: 32px; } .b-meta i { line-height: 26px; min-width: 24px; } }
 
 /* Upcoming minor quests */
