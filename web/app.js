@@ -524,7 +524,7 @@ class UnitRecord {
     const w = String(u.word || "").trim().toLowerCase();
     const k0 = normalizeKind(u.kind);
     this.mastered = false;
-    if ((k0 === "TOWER" || k0 === "HARVESTER") && isMasteredWord(w)) {
+    if ((k0 === "TOWER" || k0 === "HARVESTER") && showsMastered(w)) {
       this._unmastered = u; // to undo it
       u = masteredUnit(u, k0);
       this.mastered = true;
@@ -1533,7 +1533,7 @@ function savePrefs() {
   saveJson(STORE.prefs, {
     kinds: [...state.kinds], sortMode: state.sortMode, descending: state.descending,
     groupByLength: state.groupByLength, includeTwo: state.includeTwo, useBlacklist: DB.useBlacklist,
-    effectAny: state.effectAny,
+    effectAny: state.effectAny, allMastered: state.allMastered,
     questFilter: [...state.questFilter], questAll: state.questAll, boardShut: state.boardShut, advanced: $("advanced").open, skipLevelWarning: state.skipLevelWarning,
   });
 }
@@ -1556,6 +1556,7 @@ const state = {
   effectAny: prefs.effectAny === true, // false: harvesters must gather ALL selected resources
   descending: prefs.descending !== false,
   groupByLength: !!prefs.groupByLength,
+  allMastered: prefs.allMastered === true, // show every word's stats as if you had mastered it
   includeTwo: !!prefs.includeTwo,
   clever: false,
   favoritesOnly: false,
@@ -2233,6 +2234,7 @@ function syncControls() {
   $("sel-order").value = state.descending ? "desc" : "asc";
   setToggle($("btn-group"), state.groupByLength);
   setToggle($("btn-two"), state.includeTwo);
+  $("chk-all-mastered").checked = state.allMastered;
   setToggle($("btn-clever"), state.clever);
   setToggle($("btn-favorites"), state.favoritesOnly);
   setToggle($("btn-in-order"), state.form.inOrder);
@@ -3316,6 +3318,7 @@ function bindEvents() {
       if (a === "fav" && owner) return toggleFavorite(owner.dataset.word);
       if (a === "use" && owner) return useWord(owner.dataset.word);
       if (a === "master" && owner) return setMastered(owner.dataset.word, !isMasteredWord(owner.dataset.word));
+      if (a === "goals" && owner) return toggleGoals(owner.dataset.word, rerenderKeepScroll);
       if (a === "sem-more") {
         const sem = action.closest(".sem");
         semUi(sem.dataset.sem).limit += SEMANTIC_PAGE_SIZE;

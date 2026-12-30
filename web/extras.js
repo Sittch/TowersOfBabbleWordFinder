@@ -651,6 +651,11 @@ function levelRecord(i) {
 const hasStat = (r, key) => (key === "class" ? r.baseClasses.length > 0 && (!lv.cls || r.baseClasses.includes(lv.cls)) : (r.positiveMask & BIT[key]) !== 0);
 const levelStatFilters = () => STAT_FILTERS.filter(([k]) => !isHidden(k === "class" ? "classes" : k));
 
+function clearLevelFilters() {
+  Object.assign(lv, { text: "", tiers: new Set(), faction: "", terrain: "", major: "", rules: [], usedOnly: false, uncleared: false, shapes: new Set(), kinds: new Set(), stats: new Set(), cls: "", sort: lv.sort === "stats" ? "easy" : lv.sort });
+  $("lv-text").value = "";
+}
+
 async function openLevelSelect() {
   lvRecs = null;
   for (const k of [...lv.stats]) if (isHidden(k === "class" ? "classes" : k)) lv.stats.delete(k);
@@ -799,7 +804,8 @@ function renderLevelResults() {
       <div class="row between"><div class="row wrap gap-sm"><span class="unit-word c-${cls}">${info.word.toUpperCase()}</span>${rec ? `<span class="unit-kind c-${cls}">(${rec.meta.display})</span>${classFlagsHtml(rec)}` : ""}${unclearedTag(levelUncleared(i))}<span class="small">${levelMetaHtml(info)}</span></div>
         <button type="button" class="mini" data-lv-pick="${i}">SELECT</button></div>
       ${levelStatsHtml(rec)}
-      <div class="row wrap gap-sm">${restrictionChips(info)}${isVoid(info) && !isHidden("void_loadout") ? `<button type="button" class="mini" data-lv-peek="${i}" aria-expanded="${lv.peek.has(i)}" title="Spoiler: what this level starts you with and offers first">${lv.peek.has(i) ? "HIDE" : "SHOW"} LETTERS AND RELICS</button>` : ""}</div>
+      <div class="row wrap gap-sm">${restrictionChips(info)}${isVoid(info) && !isHidden("void_loadout") ? `<button type="button" class="mini" data-lv-peek="${i}" aria-expanded="${lv.peek.has(i)}" title="Spoiler: what this level starts you with and offers first">${lv.peek.has(i) ? "HIDE" : "SHOW"} LETTERS AND RELICS</button>` : ""}${hasGoals(rec) ? goalsButtonHtml(info.word, `data-lv-goals="${info.word}"`) : ""}</div>
+      ${hasGoals(rec) ? goalsHtml(info.word) : ""}
       ${isVoid(info) && lv.peek.has(i) && !isHidden("void_loadout") ? voidPeekHtml(info) : ""}
       ${isHidden("quest_order") ? "" : `<div class="row wrap gap-sm tiny bold">${maj ? `<span><span class="qflag qt-0">MAJOR</span> ${escapeHtml(maj)}</span>` : ""}${info.minors.slice(0, 2).map((m, k) => `<span><span class="qflag qt-${k + 1}">Q${k + 1}</span> ${escapeHtml(minorLabel(info, m))}</span>`).join("")}</div>`}
     </div>`;
@@ -1213,7 +1219,7 @@ function bindExtras() {
   $("lv-not").addEventListener("change", addRule(false));
   $("lv-rules").addEventListener("change", (ev) => { const i = ev.target.dataset.lvLetter; if (i !== undefined) { lv.rules[i][2] = ev.target.value; redo(); } });
   $("lv-class").addEventListener("change", (ev) => { lv.cls = ev.target.value; redo(); });
-  $("lv-clear").addEventListener("click", () => { Object.assign(lv, { text: "", tiers: new Set(), faction: "", terrain: "", major: "", rules: [], usedOnly: false, uncleared: false, shapes: new Set(), kinds: new Set(), stats: new Set(), cls: "", sort: lv.sort === "stats" ? "easy" : lv.sort }); $("lv-text").value = ""; redo(); });
+  $("lv-clear").addEventListener("click", () => { clearLevelFilters(); redo(); });
   $("lv-uncleared").addEventListener("click", () => { lv.uncleared = !lv.uncleared; redo(); });
   $("dlg-level").addEventListener("click", (e) => {
     const at = (name) => { const el = e.target.closest(`[data-lv-${name}]`); return el ? el.getAttribute(`data-lv-${name}`) : null; };
@@ -1232,6 +1238,14 @@ function bindExtras() {
     }
     if ((v = at("flip")) !== null) { lv.rules[v][1] = !lv.rules[v][1]; return redo(); }
     if ((v = at("drop")) !== null) { lv.rules.splice(+v, 1); return redo(); }
+    if ((v = at("goals")) !== null) {
+      return toggleGoals(v, () => {
+        if (!$("dlg-level").open) return;
+        renderLevelResults();
+        const b = $("lv-results").querySelector(`[data-lv-goals="${v}"]`);
+        if (b) b.focus({ preventScroll: true });
+      });
+    }
     if ((v = at("peek")) !== null) { flip(lv.peek, +v); renderLevelResults(); const b = $("lv-results").querySelector(`[data-lv-peek="${v}"]`); if (b) b.focus(); return; }
     if (at("more") !== null) { lv.limit += LV_PAGE; return renderLevelResults(); }
     if ((v = at("pick")) !== null) startLevel(LEVELS.info(+v)).then((ok) => { if (ok) $("dlg-level").close(); });
