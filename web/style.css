@@ -803,6 +803,12 @@ button.used-mark:hover { background: #b71c1c; }
 .mini.mastery-btn:hover { background: #fff3c4; }
 .mini.mastery-btn.on { background: #f2c24d; border-color: #b8860b; color: #111; }
 .mastery-row { align-items: center; }
+.goals { list-style: none; margin: 6px 0 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; background: #fff8e1; border: 1px solid #e0b84a; border-radius: 8px; }
+.goals li { display: flex; gap: 8px; align-items: flex-start; line-height: 1.45; }
+.goals li.done > span:last-child { opacity: 0.65; }
+.goal-box { flex: none; width: 16px; height: 16px; margin-top: 2px; border: 1.5px solid #b8860b; border-radius: 4px; background: #fff; color: #1e7d32; font-size: 12px; font-weight: 800; line-height: 13px; text-align: center; }
+.goal-level { border: none; background: none; padding: 0; font: inherit; font-weight: 800; color: #0d47a1; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.lv-row .goals { margin: 0; }
 .mastery-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .mastery-list:empty { display: none; }
 .mastery-chip { display: inline-flex; align-items: center; gap: 2px; background: #fff8e1; border: 1px solid #e0b84a; border-radius: 9999px; padding: 2px 4px 2px 10px; font-size: 12px; font-weight: 700; }

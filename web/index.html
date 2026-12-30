@@ -261,6 +261,9 @@
       <div data-set-panel="mastery" class="set-panel" hidden>
         <p class="small muted">A mastered word gets every stat that beats a plain tower or harvester pushed 40% further, and its special effects 40% stronger, as in the game. Add words here, with <b>★ MASTERED</b> in a word's details, or with <b>IMPORT GAME SAVE</b> and <code>save.json</code>.</p>
         <div class="set-card">
+          <label class="set-row"><span class="set-text"><b>Show every word as mastered</b><span class="tiny muted">Compare and sort all words with the mastery bonus. Your own list below doesn't change.</span></span><input type="checkbox" class="switch" id="chk-all-mastered"></label>
+        </div>
+        <div class="set-card">
           <div class="row nowrap gap-sm">
             <input id="inp-mastery" class="text-input grow upper" placeholder="Word you have mastered" spellcheck="false" autocomplete="off" autocapitalize="characters">
             <button type="button" class="pill pill-blue" id="btn-mastery-add">ADD</button>
@@ -376,6 +379,8 @@
         <dt>Spoilers</dt><dd>At the top. Turn off anything you'd rather discover yourself, such as secret classes, cursed words, upcoming quests, or Void level letters and relics. Talents, relics, and the quest table can be blurred until you click them.</dd>
         <dt>Used words</dt><dd>A lifetime list, separate from <b>Words made</b>. <b>HIDE USED</b> and <b>✓ USED</b> filter by it. Import it from your game save, or clear it, in Settings.</dd>
         <dt>Word mastery</dt><dd>A mastered word gets every stat that beats a plain tower or harvester pushed 40% further, and its special effects 40% stronger, before letter upgrades. Mark words with <b>★ MASTERED</b> in their details, add them in Settings, or import them with your game save.</dd>
+        <dt>Show every word as mastered</dt><dd>In Settings, under Word mastery. Shows every tower and harvester with the mastery bonus, so you can sort by what they'd be worth once mastered. Your own list of mastered words doesn't change.</dd>
+        <dt>Mastery goals</dt><dd><b>SHOW MASTERY GOALS</b>, in a word's details and in <b>Level select</b>, lists the three goals that master the word. Click a goal's level to find it in Level select. Goals you've done are checked if you import <code>save.json</code>.</dd>
         <dt>Saving</dt><dd>Everything is saved in this browser. Back up favorites, used words, and mastered words in Settings.</dd>
       </dl></details>
       <div class="row end"><button class="pill pill-blue" value="close">GOT IT</button></div>
@@ -462,7 +467,7 @@
         <h2>Level select <span id="lv-count" class="small muted"></span></h2>
         <button class="icon-btn" value="close" aria-label="Close">✕</button>
       </div>
-      <p class="small muted">Every word is a level. Selecting one applies its word restrictions and starting quests. Stats shown are the word's own, without upgrades. Restrictions in <span class="restr word">purple</span> limit the words you can make.</p>
+      <p class="small muted">Every word is a level. Selecting one applies its word restrictions and starting quests. Stats shown are the word's own, without upgrades. <b>SHOW MASTERY GOALS</b> lists what it takes to master the word. Restrictions in <span class="restr word">purple</span> limit the words you can make.</p>
       <div class="lv-filters">
         <input id="lv-text" type="search" class="text-input upper" placeholder="Level word   (? and * work too)" spellcheck="false" autocomplete="off" aria-label="Level word">
         <div id="lv-tiers" class="stat-filters" aria-label="Difficulty"></div>

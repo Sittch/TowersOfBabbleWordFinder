@@ -3,6 +3,7 @@
 //
 // Output (in <out>):
 //   levels.bin.gz         'TOBL' u32(json_len) json [levels...]
+//   mastery.bin.gz        see MasteryGoals.cs
 //   semantic_bare.bin.gz  'TOBB' u32(json_len) json [pad to 4] host_vecs q_vecs a_vecs [pad] t50_q t50_a
 using System;
 using System.Collections;
@@ -54,16 +55,27 @@ static class ExtractLevels
         Console.WriteLine(kinds.Count + " units");
         try
         {
-            if (a.Length < 4 || a[3] != "semantic") Levels(kinds, sa, outDir);
-            if (a.Length < 4 || a[3] != "levels") Bare(kinds, dataDir, outDir);
+            string only = a.Length < 4 ? "all" : a[3];
+            if (only == "all" || only == "levels") Levels(kinds, sa, outDir);
+            if (only == "all" || only == "semantic") Bare(kinds, dataDir, outDir);
+            if (only == "all" || only == "mastery" || only == "check")
+            {
+                LoadWords(kinds, sa);
+                MasteryGoals.Run(T, LevelWords(kinds), kinds, new HashSet<string>(CursedWords(sa)), Asset(dataDir, "semantic_vectors"), outDir, only == "check", Save);
+            }
             return 0;
         }
         catch (Exception e) { Console.WriteLine(Inner(e)); return 1; }
     }
 
-    static void Levels(Dictionary<string, string> kinds, string sa, string outDir)
+    static IEnumerable<string> CursedWords(string sa) { return File.ReadAllLines(Path.Combine(sa, "cursed_words.txt")).Select(x => x.Trim().ToLowerInvariant()).Where(x => x.Length > 0 && x[0] != '#'); }
+    static string[] LevelWords(Dictionary<string, string> kinds)
     {
-        Type lmT = T("Meta.LevelMods"), ctxT = T("Meta.LevelContext"), qT = T("Sim.Quests"), kT = qT.GetNestedType("Kind", F), questT = qT.GetNestedType("Quest", F);
+        return kinds.Where(k => (k.Value == "TOWER" || k.Value == "HARVESTER") && k.Key.Length >= 3 && k.Key.All(c => c >= 'a' && c <= 'z')).Select(k => k.Key).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+    }
+
+    static void LoadWords(Dictionary<string, string> kinds, string sa)
+    {
         // Fill the databases the quest code looks words up in (the game loads them through Unity).
         Type defT = T("Data.UnitDef");
         var byWordF = T("Data.UnitDatabase").GetField("_byWord", F);
@@ -83,8 +95,14 @@ static class ExtractLevels
         var cwF = T("Data.CursedWords").GetField("_words", F);
         // The game reads these through Unity. Without them it never offers the CURSED WORDS major quest.
         object cw = Activator.CreateInstance(cwF.FieldType); MethodInfo cwAdd = cwF.FieldType.GetMethod("Add");
-        foreach (string l in File.ReadAllLines(Path.Combine(sa, "cursed_words.txt")).Select(x => x.Trim()).Where(x => x.Length > 0 && x[0] != '#')) cwAdd.Invoke(cw, new object[] { l.ToLowerInvariant() });
+        foreach (string l in CursedWords(sa)) cwAdd.Invoke(cw, new object[] { l });
         cwF.SetValue(null, cw);
+    }
+
+    static void Levels(Dictionary<string, string> kinds, string sa, string outDir)
+    {
+        Type lmT = T("Meta.LevelMods"), ctxT = T("Meta.LevelContext"), qT = T("Sim.Quests"), kT = qT.GetNestedType("Kind", F), questT = qT.GetNestedType("Quest", F);
+        LoadWords(kinds, sa);
         string[] pool = File.ReadAllLines(Path.Combine(sa, "definition_quest_words.txt")).Select(x => x.Trim().ToLowerInvariant()).Where(x => x.Length > 0 && x[0] != '#').ToArray();
         qT.GetField("_definitionWords", F).SetValue(null, pool);
         string[] goals = (string[])qT.GetField("EightLetterWords", F).GetValue(null);
@@ -102,7 +120,7 @@ static class ExtractLevels
         Func<Type, IEnumerable<string>> names = t => Enumerable.Range(0, Enum.GetValues(t).Length).Select(i => Enum.GetName(t, i));
         Type listT = typeof(List<>).MakeGenericType(kT);
 
-        var words = kinds.Where(k => (k.Value == "TOWER" || k.Value == "HARVESTER") && k.Key.Length >= 3 && k.Key.All(c => c >= 'a' && c <= 'z')).Select(k => k.Key).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+        var words = LevelWords(kinds);
         var descIx = new Dictionary<string, int>(); var descs = new List<string>();
         var ruleOf = new Dictionary<string, string>();
         var body = new MemoryStream(); var w = new BinaryWriter(body);
@@ -197,18 +215,25 @@ static class ExtractLevels
         Save(Path.Combine(outDir, "levels.bin.gz"), o.ToArray());
     }
 
-    static void Bare(Dictionary<string, string> kinds, string dataDir, string outDir)
+    /// A binary text asset out of resources.assets: name (padded to 4 bytes), length, data.
+    static byte[] Asset(string dataDir, string asset)
     {
-        byte[] d = File.ReadAllBytes(Path.Combine(dataDir, "resources.assets"));
-        byte[] name = Encoding.ASCII.GetBytes("semantic_vectors_bare");
-        int padded = (name.Length + 3) & ~3, at = -1;
-        for (int i = 4; i < d.Length - 64 && at < 0; i++)
+        byte[] d = File.ReadAllBytes(Path.Combine(dataDir, "resources.assets")), name = Encoding.ASCII.GetBytes(asset);
+        int padded = (name.Length + 3) & ~3;
+        for (int i = 4; i < d.Length - 64; i++)
         {
             if (d[i] != name[0] || BitConverter.ToInt32(d, i - 4) != name.Length) continue;
             int k = 0; while (k < name.Length && d[i + k] == name[k]) k++;
-            if (k == name.Length) at = i + padded + 4;
+            if (k < name.Length) continue;
+            var data = new byte[BitConverter.ToInt32(d, i + padded)];
+            Buffer.BlockCopy(d, i + padded + 4, data, 0, data.Length); return data;
         }
-        if (at < 0) throw new Exception("semantic_vectors_bare not found");
+        throw new Exception(asset + " not found");
+    }
+
+    static void Bare(Dictionary<string, string> kinds, string dataDir, string outDir)
+    {
+        byte[] d = Asset(dataDir, "semantic_vectors_bare"); const int at = 0;
         bool flags = d[at + 3] == (byte)'2'; int n = BitConverter.ToInt32(d, at + 4), dims = BitConverter.ToInt32(d, at + 8), p = at + 12;
         var ws = new List<string>[] { new List<string>(), new List<string>(), new List<string>() };
         var vs = new List<int>[] { new List<int>(), new List<int>(), new List<int>() };

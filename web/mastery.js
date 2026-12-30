@@ -9,6 +9,10 @@
  *   - every special effect value is multiplied by 1.4.
  * Mods are not affected. The game saves goal progress in save.json as `sns_mastery_v3`: "word:bits,word:bits",
  * one bit per goal, so 7 means mastered.
+ *
+ * The goals (WordMastery.GoalsFor) are the same for everyone: clear one level with only this word in the loadout, reach
+ * a score on a second, and finish the major quest of a third. data/mastery.bin.gz holds the three levels of every word
+ * (web/tools/extract/MasteryGoals.cs); the texts below are the game's.
  */
 
 const MASTERY_KEY = "tob-word-finder:mastery";
@@ -37,6 +41,8 @@ function saveMastery() {
 }
 
 const isMasteredWord = (w) => masteryGoals.get(w) === MASTERY_ALL;
+/** Whether the stats shown include the bonus: the word is mastered, or the setting to show every word as mastered is on. */
+const showsMastered = (w) => state.allMastered || isMasteredWord(w);
 const masteredWords = () => [...masteryGoals].filter(([, v]) => v === MASTERY_ALL).map(([w]) => w).sort();
 const masteryGoalsDone = (w) => { let v = masteryGoals.get(w) || 0, n = 0; while (v) { n += v & 1; v >>= 1; } return n; };
 
@@ -83,7 +89,7 @@ function applyMastery() {
   for (const list of [DB.base, DB.extra]) {
     for (let i = 0; i < list.length; i++) {
       const r = list[i];
-      if ((r.kind === "TOWER" || r.kind === "HARVESTER") && !!r.mastered !== isMasteredWord(r.word)) {
+      if ((r.kind === "TOWER" || r.kind === "HARVESTER") && !!r.mastered !== showsMastered(r.word)) {
         list[i] = new UnitRecord(rawUnitOf(r));
         changed++;
       }
@@ -106,6 +112,15 @@ function setMastered(word, on) {
   if (!w) return;
   if (on) masteryGoals.set(w, MASTERY_ALL); else masteryGoals.delete(w);
   masteryChanged();
+}
+
+/** Show every word as if it were mastered, to compare their stats that way. Which words you have mastered stays as it is. */
+function setAllMastered(on) {
+  state.allMastered = on;
+  savePrefs();
+  applyMastery();
+  syncControls();
+  runSearch(true);
 }
 
 /** Mastery goal progress from a save.json, or null if the file has none. */
@@ -165,6 +180,11 @@ function addMasteryFromInput() {
 }
 
 function bindMastery() {
+  $("chk-all-mastered").addEventListener("change", (e) => setAllMastered(e.target.checked));
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-goal-level]");
+    if (b) showGoalLevel(b.dataset.goalLevel);
+  });
   document.getElementById("btn-mastery-add").addEventListener("click", addMasteryFromInput);
   document.getElementById("inp-mastery").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addMasteryFromInput(); } });
   document.getElementById("mastery-list").addEventListener("click", (e) => {
@@ -180,14 +200,85 @@ function bindMastery() {
 }
 
 /** ★ after a mastered word's name. */
-const masteryMark = (rec) => (rec.mastered ? `<span class="mastery-mark" title="Mastered: its stats include the +40% mastery bonus">★</span>` : "");
+const masteryMark = (rec) => (rec.mastered && isMasteredWord(rec.word) ? `<span class="mastery-mark" title="Mastered: its stats include the +40% mastery bonus">★</span>` : "");
 
 /** The mastery line in a tower's or harvester's details. */
 function masteryDetailsHtml(rec) {
   if (rec.kind !== "TOWER" && rec.kind !== "HARVESTER") return "";
-  const on = !!rec.mastered, done = masteryGoalsDone(rec.word);
-  const note = on
-    ? "Stats above include the mastery bonus: every stat better than a plain " + rec.kind.toLowerCase() + " is 40% further ahead, and special effects are 40% stronger."
+  const on = isMasteredWord(rec.word), done = masteryGoalsDone(rec.word);
+  const note = rec.mastered
+    ? `Stats above include the mastery bonus${on ? "" : ", because Settings shows every word as mastered"}: every stat better than a plain ${rec.kind.toLowerCase()} is 40% further ahead, and special effects are 40% stronger.`
     : done ? `${done} of 3 mastery goals done in the game.` : "Mastering this word in the game would make it stronger.";
-  return `<hr><div class="row wrap gap-sm mastery-row"><button type="button" class="mini mastery-btn${on ? " on" : ""}" data-action="master" aria-pressed="${on}" title="${on ? "Click if you haven't mastered this word" : "Click if you have mastered this word in the game"}">${on ? "★ MASTERED" : "☆ MARK MASTERED"}</button><span class="tiny muted">${escapeHtml(note)}</span></div>`;
+  return `<hr><div class="row wrap gap-sm mastery-row"><button type="button" class="mini mastery-btn${on ? " on" : ""}" data-action="master" aria-pressed="${on}" title="${on ? "Click if you haven't mastered this word" : "Click if you have mastered this word in the game"}">${on ? "★ MASTERED" : "☆ MARK MASTERED"}</button>${hasGoals(rec) ? goalsButtonHtml(rec.word, 'data-action="goals"') : ""}<span class="tiny muted">${escapeHtml(note)}</span></div>${hasGoals(rec) ? goalsHtml(rec.word) : ""}`;
+}
+
+// ---------------------------------------------------------------------------
+// Mastery goals
+// ---------------------------------------------------------------------------
+let GOALS = null, goalsLoading = null, goalsError = "";
+const goalsOpen = new Set(); // words whose goals are shown
+
+/** The game gives goals to towers and harvesters of 3 letters or more, except cursed words. */
+const hasGoals = (rec) => !!rec && (rec.kind === "TOWER" || rec.kind === "HARVESTER") && !rec.isCursed && rec.length >= 3;
+
+function parseGoals(buf) {
+  const bytes = new Uint8Array(buf), view = new DataView(buf);
+  if (String.fromCharCode(...bytes.subarray(0, 4)) !== "TOBM") throw new Error("Unknown mastery data format");
+  const len = view.getUint32(4, true), meta = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + len))), n = meta.count;
+  if (n !== LEVELS.n || bytes.length !== 8 + len + 9 * n) throw new Error("The mastery data doesn't match the level data");
+  return {
+    scores: meta.scores,
+    /** The levels of word i's three goals, as places in LEVELS.words (-1 = none). */
+    levels: (i) => [0, 1, 2].map((k) => { const p = 8 + len + 3 * n * k, v = view.getUint16(p + 2 * i, true) | (bytes[p + 2 * n + i] << 16); return v < n ? v : -1; }),
+  };
+}
+
+function loadGoals() {
+  if (GOALS) return Promise.resolve(GOALS);
+  if (!goalsLoading) {
+    goalsError = "";
+    goalsLoading = Promise.all([
+      fetch("data/mastery.bin.gz").then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); }).then(gunzipIfNeeded),
+      loadLevels(),
+    ]).then(([buf]) => (GOALS = parseGoals(buf))).catch((e) => { goalsError = e.message; }).finally(() => { goalsLoading = null; });
+  }
+  return goalsLoading;
+}
+
+const goalsButtonHtml = (word, attrs) => `<button type="button" class="mini mastery-btn" ${attrs} aria-expanded="${goalsOpen.has(word)}" title="The three goals that master ${word.toUpperCase()} in the game">${goalsOpen.has(word) ? "HIDE" : "SHOW"} MASTERY GOALS</button>`;
+
+/** Show or hide a word's goals, loading them the first time. */
+function toggleGoals(word, redraw) {
+  if (goalsOpen.has(word)) goalsOpen.delete(word);
+  else {
+    goalsOpen.add(word);
+    if (!GOALS) loadGoals().then(redraw);
+  }
+  redraw();
+}
+
+/** The word's three goals, in the game's words, with the ones your game save has done checked off. */
+function goalsHtml(word) {
+  if (!goalsOpen.has(word)) return "";
+  if (!GOALS) return `<div class="goals small">${goalsError ? `<span class="err-text bold">Could not load the mastery goals: ${escapeHtml(goalsError)}</span>` : `<span class="row muted"><span class="spinner tiny-spin"></span>Loading mastery goals (about 3 MB, only once)…</span>`}</div>`;
+  const at = LEVELS.index.get(word), levels = at === undefined ? [-1, -1, -1] : GOALS.levels(at);
+  if (levels.some((i) => i < 0)) return `<div class="goals small muted">The game has no mastery goals for this word.</div>`;
+  const bits = masteryGoals.get(word) || 0, W = `<b>${escapeHtml(word.toUpperCase())}</b>`;
+  const rows = levels.map((i, k) => {
+    const lw = LEVELS.words[i], tier = TIERS[LEVELS.tier[i]], done = (bits >> k) & 1;
+    const L = `<button type="button" class="goal-level" data-goal-level="${lw}" title="Find ${lw.toUpperCase()} in Level select">${lw.toUpperCase()}</button> (<b style="color:${ink(DIFFICULTY_COLORS[tier])}">${tier}</b>)`;
+    const major = k === 2 && !isHidden("quest_order") ? levelMajor(LEVELS.info(i)) : null;
+    const text = k === 0 ? `Clear ${L} using only ${W} in the loadout`
+      : k === 1 ? `Score <b>${GOALS.scores[LEVELS.tier[at]]}</b> or more on ${L} using ${W} and any other words in the loadout`
+        : `Complete the major quest${major ? ` (${escapeHtml(questLabel(major))})` : ""} and clear ${L} using ${W} and any other words in the loadout`;
+    return `<li class="${done ? "done" : ""}"><span class="goal-box" role="img" aria-label="${done ? "Done" : "Not done yet"}">${done ? "✓" : ""}</span><span>${text}</span></li>`;
+  });
+  return `<ol class="goals small" aria-label="Mastery goals for ${escapeHtml(word.toUpperCase())}">${rows.join("")}</ol>`;
+}
+
+/** Open Level select on one level, with no other filters in the way. */
+function showGoalLevel(word) {
+  clearLevelFilters();
+  lv.text = $("lv-text").value = word.toUpperCase();
+  if ($("dlg-level").open) { renderLevelFilters(); renderLevelResults(); $("dlg-level").scrollTop = $("lv-results").scrollTop = 0; } else openLevelSelect();
 }
