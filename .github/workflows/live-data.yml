@@ -8,6 +8,9 @@
 #
 # GitHub only runs scheduled workflows from the default branch, so this file must be on `web-version` too.
 # It needs the game's public (publishable) key in the repository secret TOB_PUBLISHABLE_KEY.
+#
+# When the game's server is down, the run keeps the last good live.json and passes with a warning. It fails only
+# once that file is more than 12 hours old, so a short outage doesn't send a failure notice.
 
 name: Refresh live level data
 
@@ -26,19 +29,33 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # Long enough for both requests to use all their retries (about 5 minutes each at worst).
+    timeout-minutes: 15
     steps:
       - name: Ask the game's server once
+        id: fetch
         env:
           TOB_KEY: ${{ secrets.TOB_PUBLISHABLE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           mkdir -p out
           python3 - <<'EOF'
-          import base64, json, os, sys, time, urllib.error, urllib.request
+          import base64, calendar, json, os, sys, time, urllib.error, urllib.request
           key = os.environ.get("TOB_KEY", "").strip()
           if not key:
               sys.exit("The TOB_PUBLISHABLE_KEY secret is not set.")
           base = "https://teqwuucrklkepuagaxhp.supabase.co/rest/v1/rpc/"
+          # If the game's server is down, keep the last good live.json unless it is older than this.
+          MAX_AGE_HOURS = 12
+
+          class ServerDown(Exception):
+              pass
+
+          def set_output(name, value):
+              if os.environ.get("GITHUB_OUTPUT"):
+                  with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+                      f.write(f"{name}={value}\n")
 
           def rpc(name, attempts=3):
               req = urllib.request.Request(base + name, data=b"{}", method="POST", headers={
@@ -46,25 +63,55 @@ jobs:
                   "User-Agent": "TowersOfBabbleWordFinder-live-data (every 30 minutes)",
               })
               # Retry only what may pass on a second try (server errors, rate limits, network trouble),
-              # waiting 10 s, then 30 s. A 4xx such as a bad key fails at once.
+              # waiting 60 s, then 180 s. A 4xx such as a bad key fails at once.
               for attempt in range(1, attempts + 1):
                   try:
                       with urllib.request.urlopen(req, timeout=30) as resp:
                           return json.load(resp)
                   except urllib.error.HTTPError as e:
-                      if e.code < 500 and e.code != 429 or attempt == attempts:
+                      if e.code < 500 and e.code != 429:
                           raise
                       reason = f"HTTP {e.code}"
                   except (urllib.error.URLError, TimeoutError) as e:
-                      if attempt == attempts:
-                          raise
                       reason = str(e)
-                  wait = 10 if attempt == 1 else 30
+                  if attempt == attempts:
+                      raise ServerDown(f"{name}: {reason} on all {attempts} tries")
+                  wait = 60 if attempt == 1 else 180
                   print(f"{name}: {reason}; retrying in {wait} s ({attempt}/{attempts - 1})", flush=True)
                   time.sleep(wait)
 
-          cleared = rpc("get_cleared_bitmap")
-          communal = rpc("get_communal_state")
+          def published_age_hours():
+              """Hours since the live.json on the live-data branch was fetched, or None if unknown."""
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{os.environ['GH_REPO']}/contents/live.json?ref=live-data",
+                  headers={"Authorization": "Bearer " + os.environ.get("GH_TOKEN", ""),
+                           "Accept": "application/vnd.github.raw+json"})
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as resp:
+                      fetched = json.load(resp)["fetchedAt"]
+                  return (time.time() - calendar.timegm(time.strptime(fetched, "%Y-%m-%dT%H:%M:%SZ"))) / 3600
+              except Exception as e:
+                  print(f"Couldn't read the published live.json: {e}", flush=True)
+                  return None
+
+          try:
+              cleared = rpc("get_cleared_bitmap")
+              communal = rpc("get_communal_state")
+          except ServerDown as e:
+              age = published_age_hours()
+              shown = "of unknown age" if age is None else f"{age:.1f} hours old"
+              message = f"The game's server is down ({e}). Live data not refreshed; the published copy is {shown}."
+              if os.environ.get("GITHUB_STEP_SUMMARY"):
+                  with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+                      f.write(f"**Live data not refreshed.** {message}\n")
+              if age is None or age > MAX_AGE_HOURS:
+                  print(f"::error title=Live data is stale::{message} It may be over {MAX_AGE_HOURS} hours old, so this run fails." if age is None
+                        else f"::error title=Live data is stale::{message} That is over {MAX_AGE_HOURS} hours, so this run fails.")
+                  sys.exit(1)
+              print(f"::warning title=Live data not refreshed::{message} Keeping it until it is {MAX_AGE_HOURS} hours old.")
+              set_output("refreshed", "false")
+              sys.exit(0)
+
           # Don't publish anything that doesn't look right; the last good file stays up.
           count = int(cleared["count"])
           bits = base64.b64decode(cleared["bits"])
@@ -80,9 +127,11 @@ jobs:
           }
           json.dump(out, open("out/live.json", "w"), separators=(",", ":"))
           print(f"{count} levels, {cleared.get('cleared')} cleared; {len(out['communal']['quests'] or [])} communal quests")
+          set_output("refreshed", "true")
           EOF
 
       - name: Publish to the live-data branch
+        if: steps.fetch.outputs.refreshed == 'true'
         run: |
           cd out
           git init -q -b live-data
